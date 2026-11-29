@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.3](https://github.com/rvben/rumdl-vscode/compare/v0.2.2...v0.2.3) - 2026-11-29
+
+### Changed
+
+- Bundle rumdl v0.3.9.
+
+### Fixed
+
+- Accept the `ALL` selector in TOML rule lists and refresh configuration diagnostics for each open document.
+
 ## [0.2.2](https://github.com/rvben/rumdl-vscode/compare/v0.2.1...v0.2.2) - 2026-11-18
 
 ### Added
