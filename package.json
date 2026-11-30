@@ -308,14 +308,14 @@
     "sinon": "^22.1.0",
     "ts-loader": "^9.6.2",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.73.0",
-    "webpack": "^5.112.2",
+    "typescript-eslint": "^8.74.0",
+    "webpack": "^5.113.0",
     "webpack-cli": "^7.3.1",
     "patch-package": "^8.0.1"
   },
   "dependencies": {
     "smol-toml": "1.9.1",
-    "vscode-languageclient": "11.0.0",
+    "vscode-languageclient": "11.0.1",
     "which": "^7.0.0"
   },
   "overrides": {
