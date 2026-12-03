@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { Logger } from './utils';
+import { ResolvedDiagnosticsMode, describeDiagnosticsMode } from './diagnosticsMode';
 
 export enum ServerStatus {
   Starting = 'starting',
@@ -13,6 +14,7 @@ export class StatusBarManager implements vscode.Disposable {
   private currentStatus: ServerStatus = ServerStatus.Disconnected;
   private issueCount: number = 0;
   private fixableCount: number = 0;
+  private diagnosticsMode: ResolvedDiagnosticsMode | undefined;
 
   constructor() {
     this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -49,6 +51,37 @@ export class StatusBarManager implements vscode.Disposable {
     this.updateStatusBar();
   }
 
+  /**
+   * Show the diagnostics mode of the active document, or `undefined` when the
+   * active editor is not a supported document. With a document, clicking the
+   * item changes its mode; otherwise it shows the logs as before.
+   */
+  public setDiagnosticsMode(mode: ResolvedDiagnosticsMode | undefined): void {
+    this.diagnosticsMode = mode;
+    this.statusBarItem.command = mode ? 'rumdl.setFileMode' : 'rumdl.showClientLogs';
+    this.updateStatusBar();
+  }
+
+  /**
+   * Tooltip for a connected server with a supported document active: the
+   * summary line, the diagnostics mode and where it comes from, and links.
+   */
+  private connectedTooltip(summary: string): string | vscode.MarkdownString {
+    if (!this.diagnosticsMode) {
+      return `${summary}\nClick to show logs`;
+    }
+    const tooltip = new vscode.MarkdownString(
+      `${summary}\n\nDiagnostics: ${describeDiagnosticsMode(this.diagnosticsMode)}\n\n` +
+        '[Change for this file](command:rumdl.setFileMode) · ' +
+        '[Change for this workspace](command:rumdl.setWorkspaceMode) · ' +
+        '[Show logs](command:rumdl.showClientLogs)'
+    );
+    tooltip.isTrusted = {
+      enabledCommands: ['rumdl.setFileMode', 'rumdl.setWorkspaceMode', 'rumdl.showClientLogs'],
+    };
+    return tooltip;
+  }
+
   private updateStatusBar(message?: string): void {
     switch (this.currentStatus) {
       case ServerStatus.Starting:
@@ -58,17 +91,23 @@ export class StatusBarManager implements vscode.Disposable {
         break;
 
       case ServerStatus.Connected:
-        if (this.issueCount > 0) {
+        if (this.diagnosticsMode?.mode === 'off') {
+          this.statusBarItem.text = '$(bell-slash) rumdl';
+          this.statusBarItem.tooltip = this.connectedTooltip('rumdl: diagnostics off');
+          this.statusBarItem.backgroundColor = undefined;
+        } else if (this.issueCount > 0) {
           const icon = this.fixableCount > 0 ? '$(warning)' : '$(info)';
           this.statusBarItem.text = `${icon} rumdl: ${this.issueCount} issue${this.issueCount === 1 ? '' : 's'}`;
           const fixableText = this.fixableCount > 0 ? ` (${this.fixableCount} fixable)` : '';
-          this.statusBarItem.tooltip = `rumdl: ${this.issueCount} issue${this.issueCount === 1 ? '' : 's'}${fixableText}\nClick to show logs`;
+          this.statusBarItem.tooltip = this.connectedTooltip(
+            `rumdl: ${this.issueCount} issue${this.issueCount === 1 ? '' : 's'}${fixableText}`
+          );
           this.statusBarItem.backgroundColor = new vscode.ThemeColor(
             'statusBarItem.warningBackground'
           );
         } else {
           this.statusBarItem.text = '$(check) rumdl';
-          this.statusBarItem.tooltip = message || 'rumdl: No issues found\nClick to show logs';
+          this.statusBarItem.tooltip = this.connectedTooltip(message || 'rumdl: No issues found');
           this.statusBarItem.backgroundColor = undefined;
         }
         break;

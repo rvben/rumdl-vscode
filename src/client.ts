@@ -7,6 +7,8 @@ import {
   RevealOutputChannelOn,
   ErrorAction,
   CloseAction,
+  DocumentDiagnosticRequest,
+  type vsdiag,
 } from 'vscode-languageclient/node';
 import { ConfigurationManager, RumdlConfig, shouldRunLanguageServer } from './configuration';
 import {
@@ -22,6 +24,7 @@ import { DiagnosticLike, deduplicate } from './diagnosticDedup';
 import { DiagnosticPullGate } from './diagnosticPullGate';
 import { ServerRestartPolicy } from './restartPolicy';
 import { guardOutputChannel } from './serverLogs';
+import { DiagnosticsModeStore } from './diagnosticsMode';
 
 /**
  * LSP initialization options sent to the rumdl server.
@@ -99,9 +102,41 @@ export class RumdlLanguageClient implements vscode.Disposable {
   private readonly restartPolicy = new ServerRestartPolicy();
   private diagnosticPullGate: DiagnosticPullGate | undefined;
   private diagnosticCacheCloseWatcher: vscode.Disposable | undefined;
+  /**
+   * Pushed diagnostics as the server sent them (after deduplication), so a
+   * change of diagnostics mode can be re-applied without a fresh lint.
+   */
+  private readonly pushedDiagnostics = new Map<string, vscode.Diagnostic[]>();
+  private readonly modeWatcher: vscode.Disposable | undefined;
 
-  constructor(statusBar: StatusBarManager) {
+  constructor(
+    statusBar: StatusBarManager,
+    private readonly modes?: DiagnosticsModeStore
+  ) {
     this.statusBar = statusBar;
+    this.modeWatcher = modes?.onDidChange(() => this.reapplyDiagnosticsMode());
+  }
+
+  /** Whether diagnostics and fixes are turned off for this document. */
+  private isOff(uri: vscode.Uri): boolean {
+    return this.modes?.isOff(uri) ?? false;
+  }
+
+  /**
+   * Show diagnostics again under the current modes. Pushed diagnostics are
+   * re-applied from the cache; pulled diagnostics are pulled again, which the
+   * language client does for every visible document.
+   */
+  private reapplyDiagnosticsMode(): void {
+    const client = this.client;
+    if (!client || !this.isRunning()) {
+      return;
+    }
+    for (const [key, diagnostics] of this.pushedDiagnostics) {
+      const uri = vscode.Uri.parse(key);
+      client.diagnostics?.set(uri, this.isOff(uri) ? [] : diagnostics);
+    }
+    client.getFeature(DocumentDiagnosticRequest.method)?.refresh();
   }
 
   public async start(): Promise<void> {
@@ -234,7 +269,13 @@ export class RumdlLanguageClient implements vscode.Disposable {
           // pass the result on through `next`, leaving delivery to the library.
           handleDiagnostics: (uri, diagnostics, next) => {
             Logger.debug(`Received pushed diagnostics for ${uri}: ${diagnostics.length} issues`);
-            next(uri, this.dedupeDiagnostics(diagnostics, `push ${uri}`));
+            const accepted = this.dedupeDiagnostics(diagnostics, `push ${uri}`);
+            if (accepted.length > 0) {
+              this.pushedDiagnostics.set(uri.toString(), accepted);
+            } else {
+              this.pushedDiagnostics.delete(uri.toString());
+            }
+            next(uri, this.isOff(uri) ? [] : accepted);
           },
           provideDiagnostics: async (document, previousResultId, token, next) => {
             const uri = document instanceof vscode.Uri ? document : document.uri;
@@ -244,7 +285,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
             );
             if (heldReport) {
               Logger.debug(`Holding saved diagnostics for dirty document ${uri}`);
-              return heldReport;
+              return this.applyModeToReport(uri, heldReport);
             }
 
             const report = await next(document, previousResultId, token);
@@ -255,10 +296,17 @@ export class RumdlLanguageClient implements vscode.Disposable {
                 items: this.dedupeDiagnostics(report.items, `pull ${uri}`),
               };
               this.diagnosticPullGate?.remember(uri.toString(), acceptedReport);
-              return acceptedReport;
+              return this.applyModeToReport(uri, acceptedReport);
             }
-            return report;
+            return this.applyModeToReport(uri, report);
           },
+          // With diagnostics off, the document gets no fixes either: no quick
+          // fixes, no source.fixAll (so editor.codeActionsOnSave and the Fix All
+          // commands leave it alone), and no server-side fix-on-save.
+          provideCodeActions: (document, range, context, token, next) =>
+            this.isOff(document.uri) ? [] : next(document, range, context, token),
+          willSaveWaitUntil: (event, next) =>
+            this.isOff(event.document.uri) ? Promise.resolve([]) : next(event),
         },
         initializationOptions,
       };
@@ -309,7 +357,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
           // The language client may already be in StartFailed/Stopped state.
         }
       }
-      this.clearDiagnosticPullGate();
+      this.clearDiagnosticCaches();
       Logger.error('Failed to start rumdl language server', error as Error);
       this.statusBar.setError('Failed to start');
       throw error;
@@ -388,7 +436,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
     this.lifecycleGeneration++;
 
     if (!this.client) {
-      this.clearDiagnosticPullGate();
+      this.clearDiagnosticCaches();
       return;
     }
 
@@ -409,7 +457,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
     } catch (error) {
       Logger.error('Error stopping client', error as Error);
     } finally {
-      this.clearDiagnosticPullGate();
+      this.clearDiagnosticCaches();
       if (!this.isDisposed) {
         this.statusBar.setDisconnected();
       }
@@ -441,7 +489,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
    * inherit diagnostics from an unrelated document instance.
    */
   private prepareDiagnosticPullGate(config: RumdlConfig): void {
-    this.clearDiagnosticPullGate();
+    this.clearDiagnosticCaches();
     const holdWhileDirty = config.lint.run === 'onSave';
     this.diagnosticPullGate = new DiagnosticPullGate(holdWhileDirty);
     if (holdWhileDirty) {
@@ -451,7 +499,23 @@ export class RumdlLanguageClient implements vscode.Disposable {
     }
   }
 
-  private clearDiagnosticPullGate(): void {
+  /**
+   * Empty a pulled report when diagnostics are off for the document. The
+   * result id is dropped too, so the next pull after turning diagnostics back
+   * on gets a full report rather than "unchanged" against the empty one.
+   */
+  private applyModeToReport<T extends vsdiag.DocumentDiagnosticReport | null | undefined>(
+    uri: vscode.Uri,
+    report: T
+  ): T | vsdiag.FullDocumentDiagnosticReport {
+    if (!report || !this.isOff(uri)) {
+      return report;
+    }
+    return { kind: 'full' as vsdiag.DocumentDiagnosticReportKind.full, items: [] };
+  }
+
+  private clearDiagnosticCaches(): void {
+    this.pushedDiagnostics.clear();
     this.diagnosticCacheCloseWatcher?.dispose();
     this.diagnosticCacheCloseWatcher = undefined;
     this.diagnosticPullGate?.clear();
@@ -500,7 +564,8 @@ export class RumdlLanguageClient implements vscode.Disposable {
     this.isDisposed = true;
     this.stopRequested = true;
     this.lifecycleGeneration++;
-    this.clearDiagnosticPullGate();
+    this.clearDiagnosticCaches();
+    this.modeWatcher?.dispose();
     const client = this.client;
     this.client = undefined;
     const closeChannels = () => {

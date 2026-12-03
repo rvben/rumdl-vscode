@@ -6,12 +6,15 @@ import { ConfigurationManager, RumdlConfig, shouldRunLanguageServer } from './co
 import { Logger, showErrorMessage, isSupportedDocument } from './utils';
 import { BundledToolsManager } from './bundledTools';
 import { ConfigDiagnosticProvider } from './diagnostics/configDiagnostics';
+import { DiagnosticsModeStore } from './diagnosticsMode';
+import { registerDiagnosticsModeCommands } from './diagnosticsModeCommands';
 
 let client: RumdlLanguageClient;
 let statusBar: StatusBarManager;
 let commands: CommandManager;
 let configWatcher: vscode.Disposable;
 let configDiagnostics: ConfigDiagnosticProvider;
+let diagnosticsModes: DiagnosticsModeStore;
 let reconciliationQueue: Promise<void> = Promise.resolve();
 
 export async function activate(
@@ -30,12 +33,17 @@ export async function activate(
     statusBar = new StatusBarManager();
     context.subscriptions.push(statusBar);
 
+    // Diagnostics mode choices that are not saved to files
+    diagnosticsModes = new DiagnosticsModeStore(context.workspaceState);
+    context.subscriptions.push(diagnosticsModes);
+    context.subscriptions.push(registerDiagnosticsModeCommands(diagnosticsModes));
+
     // Initialize language client
-    client = new RumdlLanguageClient(statusBar);
+    client = new RumdlLanguageClient(statusBar, diagnosticsModes);
     context.subscriptions.push(client);
 
     // Initialize command manager
-    commands = new CommandManager(client);
+    commands = new CommandManager(client, diagnosticsModes);
     context.subscriptions.push(commands);
 
     // Initialize configuration diagnostics
@@ -71,6 +79,7 @@ export async function activate(
     if (activeEditor && isSupportedDocument(activeEditor.document)) {
       updateStatusBarForDocument(activeEditor.document);
     }
+    updateDiagnosticsModeForEditor(activeEditor);
 
     Logger.info('rumdl extension activated successfully');
 
@@ -155,6 +164,7 @@ function registerEventHandlers(context: vscode.ExtensionContext): void {
 
   // Handle active editor changes to update status
   const activeEditorWatcher = vscode.window.onDidChangeActiveTextEditor(editor => {
+    updateDiagnosticsModeForEditor(editor);
     if (editor && isSupportedDocument(editor.document)) {
       Logger.debug(`Active editor changed to Markdown file: ${editor.document.uri.fsPath}`);
       updateStatusBarForDocument(editor.document);
@@ -175,12 +185,31 @@ function registerEventHandlers(context: vscode.ExtensionContext): void {
     }
   });
 
+  const diagnosticsModeWatcher = diagnosticsModes.onDidChange(() =>
+    updateDiagnosticsModeForEditor(vscode.window.activeTextEditor)
+  );
+
   context.subscriptions.push(
+    diagnosticsModeWatcher,
     workspaceFoldersWatcher,
     workspaceTrustWatcher,
     activeEditorWatcher,
     diagnosticsWatcher
   );
+}
+
+/**
+ * Reflect the active document's diagnostics mode in the status bar and in the
+ * `rumdl.diagnosticsMode` context key (empty when no supported document is
+ * active), so users can write their own `when` clauses.
+ */
+function updateDiagnosticsModeForEditor(editor: vscode.TextEditor | undefined): void {
+  const resolved =
+    editor && isSupportedDocument(editor.document)
+      ? diagnosticsModes.resolve(editor.document.uri)
+      : undefined;
+  statusBar.setDiagnosticsMode(resolved);
+  void vscode.commands.executeCommand('setContext', 'rumdl.diagnosticsMode', resolved?.mode);
 }
 
 function updateStatusBarForDocument(document: vscode.TextDocument): void {
