@@ -111,6 +111,21 @@
         "title": "Open Configuration File",
         "category": "rumdl",
         "icon": "$(file)"
+      },
+      {
+        "command": "rumdl.setFileMode",
+        "title": "Set diagnostics mode for this file…",
+        "category": "rumdl"
+      },
+      {
+        "command": "rumdl.setWorkspaceMode",
+        "title": "Set diagnostics mode for this workspace…",
+        "category": "rumdl"
+      },
+      {
+        "command": "rumdl.resetDiagnosticsMode",
+        "title": "Reset diagnostics mode",
+        "category": "rumdl"
       }
     ],
     "configuration": {
@@ -230,6 +245,10 @@
         {
           "command": "rumdl.fixAllWorkspace",
           "when": "config.rumdl.enable && isWorkspaceTrusted"
+        },
+        {
+          "command": "rumdl.setFileMode",
+          "when": "editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill|python-markdown)$/"
         }
       ]
     },

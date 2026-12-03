@@ -15,6 +15,7 @@ import { WorkspaceUtils } from './utils/workspace';
 import { ProgressUtils } from './utils/progress';
 import { BundledToolsManager } from './bundledTools';
 import { findDuplicates } from './diagnosticDedup';
+import { DiagnosticsModeStore } from './diagnosticsMode';
 
 export const RUMDL_FIX_ALL_KIND = vscode.CodeActionKind.SourceFixAll.append('rumdl');
 
@@ -60,7 +61,10 @@ indent = 4
 export class CommandManager implements vscode.Disposable {
   private disposables: vscode.Disposable[] = [];
 
-  constructor(private client: RumdlLanguageClient) {}
+  constructor(
+    private client: RumdlLanguageClient,
+    private modes?: DiagnosticsModeStore
+  ) {}
 
   public register(context: vscode.ExtensionContext): void {
     // Register all commands
@@ -99,6 +103,11 @@ export class CommandManager implements vscode.Disposable {
 
     if (!this.client.isRunning()) {
       showErrorMessage('rumdl server is not running');
+      return;
+    }
+
+    if (this.modes?.isOff(editor.document.uri)) {
+      showInformationMessage('rumdl diagnostics are off for this file, so it was not fixed');
       return;
     }
 
@@ -164,11 +173,20 @@ export class CommandManager implements vscode.Disposable {
     try {
       Logger.info('Executing fix all workspace command');
 
-      // Find all Markdown files
-      const markdownFiles = await WorkspaceUtils.findMarkdownFiles();
+      // Find all Markdown files, leaving out files with diagnostics off
+      const allMarkdownFiles = await WorkspaceUtils.findMarkdownFiles();
+      const markdownFiles = allMarkdownFiles.filter(uri => !this.modes?.isOff(uri));
+      const skipped = allMarkdownFiles.length - markdownFiles.length;
+      const skippedNote =
+        skipped > 0
+          ? ` (skipped ${skipped} file${skipped === 1 ? '' : 's'} with diagnostics off)`
+          : '';
+      if (skipped > 0) {
+        Logger.info(`Skipping ${skipped} Markdown files with rumdl diagnostics off`);
+      }
 
       if (markdownFiles.length === 0) {
-        showInformationMessage('No Markdown files found in workspace');
+        showInformationMessage(`No Markdown files to fix in workspace${skippedNote}`);
         return;
       }
 
@@ -243,15 +261,15 @@ export class CommandManager implements vscode.Disposable {
       // Show summary
       if (result.cancelled) {
         showInformationMessage(
-          `Operation cancelled. Fixed ${totalFixed} issue${totalFixed === 1 ? '' : 's'} in ${filesFixed} file${filesFixed === 1 ? '' : 's'}`
+          `Operation cancelled. Fixed ${totalFixed} issue${totalFixed === 1 ? '' : 's'} in ${filesFixed} file${filesFixed === 1 ? '' : 's'}${skippedNote}`
         );
       } else if (totalFixed > 0) {
         showInformationMessage(
-          `Fixed ${totalFixed} issue${totalFixed === 1 ? '' : 's'} in ${filesFixed} file${filesFixed === 1 ? '' : 's'}`
+          `Fixed ${totalFixed} issue${totalFixed === 1 ? '' : 's'} in ${filesFixed} file${filesFixed === 1 ? '' : 's'}${skippedNote}`
         );
         Logger.info(`Workspace fix complete: ${totalFixed} issues fixed in ${filesFixed} files`);
       } else {
-        showInformationMessage('No auto-fixable issues found in workspace');
+        showInformationMessage(`No auto-fixable issues found in workspace${skippedNote}`);
       }
 
       // Log any errors

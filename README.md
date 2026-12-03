@@ -99,6 +99,35 @@ Access these commands via the Command Palette (`Cmd/Ctrl + Shift + P`):
 - **`rumdl: Check Extension Status`** - Display extension status and configuration
 - **`rumdl: Test Configuration Discovery`** - Debug configuration file discovery and test rumdl settings
 
+## Turning Diagnostics Off
+
+Reading Markdown from a project that doesn't follow rumdl's rules? Turn rumdl's
+diagnostics off for one file or the whole workspace, without changing any files:
+
+- **`rumdl: Set diagnostics mode for this file…`** - Also opened by clicking the
+  rumdl status bar item
+- **`rumdl: Set diagnostics mode for this workspace…`**
+- **`rumdl: Reset diagnostics mode`** - Clear every file and workspace choice
+
+Each offers **On**, **Off** and **Automatic** (clear the choice). With
+diagnostics off, the file gets no diagnostics, quick fixes or fix-on-save, and
+the Fix All commands skip it. Completions, link navigation and symbols keep
+working.
+
+Choices are kept in VS Code's storage for this workspace: they last after a
+restart, but never write to the project or affect other windows. A file choice
+takes precedence over the workspace choice, so you can turn a single file back
+on in a workspace that is off.
+
+To bind a mode to a key, pass it as the argument:
+
+```json
+{ "key": "ctrl+alt+m", "command": "rumdl.setFileMode", "args": "off" }
+```
+
+The `rumdl.diagnosticsMode` context key (`on` or `off`) is available in `when`
+clauses.
+
 ## Fix on Save
 
 There are two ways to automatically fix Markdown issues when saving files:
