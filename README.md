@@ -186,7 +186,8 @@ style = "atx"
 
 rumdl activates by a document's **language**, not its file extension. It
 attaches to any document whose language is one of the following (VS Code assigns
-these based on the file's name or extension):
+most of these based on the file's name or extension; another extension assigns
+`python-markdown`):
 
 | Language ID | Files |
 |-------------|-------|
@@ -196,12 +197,22 @@ these based on the file's name or extension):
 | `instructions` | `*.instructions.md` |
 | `chatagent` | `*.agent.md` |
 | `skill` | `SKILL.md` |
+| `python-markdown` | Pages of Zensical and MkDocs projects, when [Zensical Studio](https://open-vsx.org/extension/zensical/zensical-studio) is installed |
 
 The `prompt`, `instructions`, `chatagent`, and `skill` languages are VS Code's
 chat customization files and require a recent VS Code version; where they aren't
 available, those files open as `markdown` or plain text. rumdl processes all
 supported types as Markdown. See [Fix on Save](#fix-on-save) to apply fixes
 automatically.
+
+For Zensical and MkDocs projects, set rumdl's MkDocs flavor so admonitions, tabs
+and other MkDocs syntax are linted correctly:
+
+```toml
+# .rumdl.toml
+[global]
+flavor = "mkdocs"
+```
 
 ## Performance
 

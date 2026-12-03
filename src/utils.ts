@@ -23,21 +23,36 @@ export const PROMPT_FILE_LANGUAGE_IDS: Readonly<Record<string, string>> = {
 };
 
 /**
- * All language IDs rumdl attaches to: the core Markdown languages plus VS Code's
- * Markdown-based prompt-file languages.
+ * Language IDs that other extensions assign to Markdown documents, mapped to the
+ * extension that contributes each one. Those extensions reassign Markdown files to
+ * their own language, so rumdl attaches to these IDs to keep linting them. The
+ * server decides from the file path whether a document is Markdown, so a file of
+ * another type opened under one of these languages still gets no diagnostics.
+ *
+ * Keep this in sync with the `onLanguage:*` entries in `package.json`.
+ */
+export const MARKDOWN_DIALECT_LANGUAGE_IDS: Readonly<Record<string, string>> = {
+  // Zensical Studio assigns it to the pages of Zensical and MkDocs projects.
+  'python-markdown': 'zensical.zensical-studio',
+};
+
+/**
+ * All language IDs rumdl attaches to: the core Markdown languages, VS Code's
+ * Markdown-based prompt-file languages, and the Markdown dialects other
+ * extensions contribute.
  */
 export const ALL_SUPPORTED_LANGUAGE_IDS: readonly string[] = [
   ...SUPPORTED_LANGUAGE_IDS,
   ...Object.keys(PROMPT_FILE_LANGUAGE_IDS),
+  ...Object.keys(MARKDOWN_DIALECT_LANGUAGE_IDS),
 ];
 
 /**
  * Whether rumdl should act on a document.
  *
- * True when the document uses one of the supported languages (the core Markdown
- * languages plus VS Code's Markdown-based prompt-file languages). This keeps
- * command gates and status-bar updates in sync with the LSP document selector,
- * which is built from the same language list.
+ * True when the document uses one of the supported languages. This keeps command
+ * gates and status-bar updates in sync with the LSP document selector, which is
+ * built from the same language list.
  */
 export function isSupportedDocument(document: vscode.TextDocument): boolean {
   return ALL_SUPPORTED_LANGUAGE_IDS.includes(document.languageId);

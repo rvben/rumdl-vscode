@@ -48,7 +48,8 @@
     "onLanguage:prompt",
     "onLanguage:instructions",
     "onLanguage:chatagent",
-    "onLanguage:skill"
+    "onLanguage:skill",
+    "onLanguage:python-markdown"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -216,7 +217,7 @@
     "menus": {
       "editor/context": [
         {
-          "when": "editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill)$/ && config.rumdl.enable && isWorkspaceTrusted",
+          "when": "editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill|python-markdown)$/ && config.rumdl.enable && isWorkspaceTrusted",
           "command": "rumdl.fixAll",
           "group": "1_modification@1"
         }
@@ -224,7 +225,7 @@
       "commandPalette": [
         {
           "command": "rumdl.fixAll",
-          "when": "editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill)$/ && config.rumdl.enable && isWorkspaceTrusted"
+          "when": "editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill|python-markdown)$/ && config.rumdl.enable && isWorkspaceTrusted"
         },
         {
           "command": "rumdl.fixAllWorkspace",
@@ -237,7 +238,7 @@
         "command": "rumdl.fixAll",
         "key": "ctrl+shift+r",
         "mac": "cmd+shift+r",
-        "when": "editorTextFocus && editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill)$/ && config.rumdl.enable && isWorkspaceTrusted"
+        "when": "editorTextFocus && editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill|python-markdown)$/ && config.rumdl.enable && isWorkspaceTrusted"
       },
       {
         "command": "rumdl.fixAllWorkspace",
