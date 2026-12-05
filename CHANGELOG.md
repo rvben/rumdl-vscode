@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/rvben/rumdl-vscode/compare/v0.2.3...v0.2.4) - 2026-12-05
+
+### Fixed
+
+- Bundle rumdl v0.3.11 and update its configuration schema.
+- **release**: refresh pending bundle updates without overwriting manual changes ([66ce1dc](https://github.com/rvben/rumdl-vscode/commit/66ce1dc1e8323165b141b1c25286d665ca2e96b9))
+
 ## [0.2.3](https://github.com/rvben/rumdl-vscode/compare/v0.2.2...v0.2.3) - 2026-12-05
 
 ### Added
