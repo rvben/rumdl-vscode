@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.3](https://github.com/rvben/rumdl-vscode/compare/v0.2.2...v0.2.3) - 2026-12-05
+
+### Added
+
+- lint the python-markdown language Zensical Studio assigns ([2bd6952](https://github.com/rvben/rumdl-vscode/commit/2bd69521da046e143c6c167810cac1d9e4e122d1))
+
+### Fixed
+
+- **deps**: patch cross-spawn and minimatch advisories ([2e07e71](https://github.com/rvben/rumdl-vscode/commit/2e07e7153ab00c76363f9df3853721d2f59cb2fa))
+- **config**: accept ALL selectors and refresh diagnostics per document ([200eea1](https://github.com/rvben/rumdl-vscode/commit/200eea14d84e9cf1d361c548cd09bdd09ebd0c5b))
+
 ## [0.2.2](https://github.com/rvben/rumdl-vscode/compare/v0.2.1...v0.2.2) - 2026-11-18
 
 ### Added
