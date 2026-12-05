@@ -49,11 +49,13 @@ build-prod:
 # Headless release gate (no display required).
 .PHONY: check
 check:
+	node --test scripts/refresh-release-pr.test.mjs
 	npm run lint
 	npm run compile-tests
 
 .PHONY: test
 test:
+	node --test scripts/refresh-release-pr.test.mjs
 	npm run format:check
 	npm run lint
 	npm run compile-tests

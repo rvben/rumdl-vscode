@@ -90,10 +90,13 @@ jobs:
               echo "::error::rumdl_version must be a version such as 0.3.5"
               exit 1
             fi
-            if [ "$GITHUB_EVENT_NAME" = repository_dispatch ] &&
-                grep -Fq "const RUMDL_VERSION = '$RUMDL_VERSION';" scripts/download-rumdl.js; then
-              echo "rumdl $RUMDL_VERSION is already bundled."
-              exit 0
+            if [ "$GITHUB_EVENT_NAME" = repository_dispatch ]; then
+              BUNDLED=$(node scripts/refresh-release-pr.mjs bundled HEAD)
+              COMPARISON=$(node scripts/refresh-release-pr.mjs compare "$RUMDL_VERSION" "$BUNDLED")
+              if [ "$COMPARISON" -le 0 ]; then
+                echo "rumdl $RUMDL_VERSION is already bundled or superseded by $BUNDLED."
+                exit 0
+              fi
             fi
             echo "rumdl_version=$RUMDL_VERSION" >> "$GITHUB_OUTPUT"
           fi
@@ -120,12 +123,6 @@ jobs:
             git commit -m "chore: update bundled rumdl to v$RUMDL_VERSION"
           fi
 
-      - name: Release gate
-        if: steps.meta.outputs.version_bump != ''
-        run: |
-          node scripts/audit-dependencies.mjs
-          make check
-
       - name: Prepare release
         if: steps.meta.outputs.version_bump != ''
         env:
@@ -141,6 +138,15 @@ jobs:
           fi
           vership bump "$VERSION_BUMP" --prepare "${args[@]}"
 
+      - name: Release gate
+        if: steps.meta.outputs.version_bump != ''
+        run: |
+          npm ci
+          node scripts/audit-dependencies.mjs
+          make check
+          git diff --quiet HEAD
+          test -z "$(git status --porcelain)"
+
       - name: Open release pull request
         if: steps.meta.outputs.version_bump != '' && !inputs.dry_run
         env:
@@ -154,9 +160,28 @@ jobs:
           if [ -n "$EXISTING" ]; then
             if [ -n "$RUMDL_VERSION" ]; then
               git fetch origin "refs/heads/$BRANCH"
-              if ! git show FETCH_HEAD:scripts/download-rumdl.js | grep -F "const RUMDL_VERSION = '$RUMDL_VERSION';" >/dev/null; then
-                echo "::error::The pending release PR bundles a different rumdl version: $EXISTING"
-                exit 1
+              PENDING=$(git rev-parse FETCH_HEAD)
+              PENDING_VERSION=$(node scripts/refresh-release-pr.mjs bundled "$PENDING")
+              COMPARISON=$(node scripts/refresh-release-pr.mjs compare "$RUMDL_VERSION" "$PENDING_VERSION")
+              if [ "$COMPARISON" -ne 0 ]; then
+                if [ "$GITHUB_EVENT_NAME" != repository_dispatch ]; then
+                  echo "::error::The pending release PR bundles a different rumdl version: $EXISTING"
+                  exit 1
+                fi
+                if [ "$COMPARISON" -lt 0 ]; then
+                  echo "The pending release already bundles newer rumdl $PENDING_VERSION: $EXISTING"
+                  exit 0
+                fi
+                # Re-read main before refreshing; a stale or manually modified
+                # candidate must be reconciled by a maintainer, never overwritten.
+                git fetch origin main
+                REFRESH=$(node scripts/refresh-release-pr.mjs refresh origin/main "$PENDING" HEAD)
+                # The lease requires the remote to still be exactly PENDING.
+                # The ancestry check guarantees this is a fast-forward.
+                git merge-base --is-ancestor "$PENDING" "$REFRESH"
+                git push --force-with-lease="refs/heads/$BRANCH:$PENDING" origin "$REFRESH:refs/heads/$BRANCH"
+                echo "Refreshed the pending release PR: $EXISTING"
+                exit 0
               fi
             fi
             echo "A release PR already exists for v$VERSION: $EXISTING"

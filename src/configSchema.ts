@@ -2,11 +2,12 @@
  * Auto-generated from rumdl JSON schema
  * DO NOT EDIT MANUALLY - Run 'npm run sync-schema' to regenerate
  *
- * Generated: 2026-11-18T16:59:14.951Z
+ * Generated: 2026-12-05T21:45:14.404Z
  */
 
 export interface GlobalConfig {
-  /** Enabled rules */
+  /** Rules to enable exclusively. Omit this setting to use the default rules.
+An explicitly empty list selects an empty base rule set. */
   enable?: string[];
   /** Disabled rules */
   disable?: string[];
@@ -26,11 +27,11 @@ named files bypass both. */
   'line-length'?: string;
   /** Output format for linting results (e.g., "text", "json", "pylint", etc.) */
   'output-format'?: string | null;
-  /** Rules that are allowed to be fixed when --fix is used
-If specified, only these rules will be fixed */
+  /** Rules allowed to apply automatic fixes. An empty list allows all otherwise eligible fixes.
+A nonempty list limits fixes to the listed rules. Other enabled rules still report violations. */
   fixable?: string[];
-  /** Rules that should never be fixed, even when --fix is used
-Takes precedence over fixable */
+  /** Rules whose fixes are blocked even when listed in fixable. An empty list blocks no fixes.
+These rules still report violations when enabled. */
   unfixable?: string[];
   /** Markdown flavor/dialect to use (mkdocs, gfm, commonmark, etc.)
 When set, adjusts parsing and validation rules for that specific Markdown variant */
@@ -169,6 +170,7 @@ export const RULE_NAMES = [
   'MD094',
   'MD095',
   'MD096',
+  'MD097',
 ];
 
 // Maps a rule's canonical kebab-case name or extra alias (lowercased) to its
@@ -271,4 +273,5 @@ export const RULE_ALIASES: Record<string, string> = {
   'invalid-encoding': 'MD094',
   'link-confusables': 'MD095',
   'table-sort': 'MD096',
+  'no-formatting-in-table-headers': 'MD097',
 };
