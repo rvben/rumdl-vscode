@@ -138,6 +138,9 @@ suite('Rumdl Extension E2E Tests', () => {
       'rumdl.printDebugInfo',
       'rumdl.checkDuplicateDiagnostics',
       'rumdl.checkStatus',
+      'rumdl.setFileMode',
+      'rumdl.setWorkspaceMode',
+      'rumdl.resetDiagnosticsMode',
     ];
 
     for (const cmd of expectedCommands) {
