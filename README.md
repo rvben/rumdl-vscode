@@ -205,8 +205,13 @@ available, those files open as `markdown` or plain text. rumdl processes all
 supported types as Markdown. See [Fix on Save](#fix-on-save) to apply fixes
 automatically.
 
-For Zensical and MkDocs projects, set rumdl's MkDocs flavor so admonitions, tabs
-and other MkDocs syntax are linted correctly:
+rumdl lints the pages of Zensical and MkDocs sites (Markdown files under the
+site's `docs_dir`) with its MkDocs flavor, so admonitions, tabs and other MkDocs
+syntax are linted correctly without configuration. See
+[MkDocs and Zensical sites](https://rumdl.dev/flavors/#mkdocs-and-zensical-sites)
+for how rumdl finds the site. To choose the flavor yourself, for example for
+Markdown outside the docs directory or to opt out with `"standard"`, set it in
+your rumdl config:
 
 ```toml
 # .rumdl.toml

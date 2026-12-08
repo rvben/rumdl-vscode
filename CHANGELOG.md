@@ -2,6 +2,10 @@
 
 ## [0.2.5](https://github.com/rvben/rumdl-vscode/compare/v0.2.4...v0.2.5) - 2026-12-08
 
+### Changed
+
+- Bundle rumdl v0.4.1 and update its configuration schema. rumdl now lints the pages of MkDocs and Zensical sites with its MkDocs flavor without configuration, and MD052 points out a reference definition that continues a paragraph.
+
 ## [0.2.4](https://github.com/rvben/rumdl-vscode/compare/v0.2.3...v0.2.4) - 2026-12-05
 
 ### Fixed
