@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.2.5](https://github.com/rvben/rumdl-vscode/compare/v0.2.4...v0.2.5) - 2026-12-08
+
 ## [0.2.4](https://github.com/rvben/rumdl-vscode/compare/v0.2.3...v0.2.4) - 2026-12-05
 
 ### Fixed
