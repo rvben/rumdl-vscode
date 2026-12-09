@@ -4,11 +4,7 @@
 
 ### Added
 
-- turn rumdl diagnostics off per file or workspace ([0978433](https://github.com/rvben/rumdl-vscode/commit/0978433d9fba18d48692d6e5c415cde0e1e0ac24))
-
-### Fixed
-
-- **diagnostics-mode**: cover formatting, untitled reuse and on-save linting ([8d42057](https://github.com/rvben/rumdl-vscode/commit/8d4205707647a1bc6c98e64ba465fe860a813c8d))
+- Turn rumdl diagnostics off for one file or the whole workspace with the `rumdl: Set diagnostics mode` commands or by clicking the status bar item, without changing any files. A file that is off gets no diagnostics, quick fixes, formatting or fix-on-save, and the Fix All commands skip it ([0978433](https://github.com/rvben/rumdl-vscode/commit/0978433d9fba18d48692d6e5c415cde0e1e0ac24), [8d42057](https://github.com/rvben/rumdl-vscode/commit/8d4205707647a1bc6c98e64ba465fe860a813c8d))
 
 ## [0.2.5](https://github.com/rvben/rumdl-vscode/compare/v0.2.4...v0.2.5) - 2026-12-08
 
