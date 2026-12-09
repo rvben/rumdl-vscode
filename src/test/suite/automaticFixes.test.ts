@@ -48,10 +48,17 @@ function deferred<T>(value: T) {
   };
 }
 
+/** Let promise callbacks queued so far run. */
+function flush(): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
 suite('Automatic Fix Gate', () => {
   let mode: DiagnosticsMode;
+  let settling: Promise<void> = Promise.resolve();
   const gate = createFixGateMiddleware({
     isOff: () => mode === 'off',
+    settle: () => settling,
     allowsAutomaticFixes: () => mode === 'on',
   });
 
@@ -137,11 +144,91 @@ suite('Automatic Fix Gate', () => {
         mode = before;
         const server = deferred([edit]);
         const result = request(server.next);
+        await flush();
         mode = after;
         server.release();
         expect(await result, `${before} -> ${after}`).to.deep.equal(expected);
         expect(server.state.asked, `${before} asks the server`).to.equal(before === 'on');
       }
     });
+
+    test(`${name} waits until the mode is known before asking the server`, async () => {
+      let settle!: () => void;
+      settling = new Promise(resolve => (settle = resolve));
+      try {
+        mode = 'on';
+        const server = deferred([edit]);
+        const result = request(server.next);
+        await flush();
+        expect(server.state.asked, 'asked before the mode was known').to.equal(false);
+        // The answer that settles the mode turns diagnostics off.
+        mode = 'off';
+        settle();
+        server.release();
+        expect(await result).to.deep.equal([]);
+        expect(server.state.asked).to.equal(false);
+      } finally {
+        settling = Promise.resolve();
+      }
+    });
+
+    test(`${name} waits for a lookup that started while the server answered`, async () => {
+      mode = 'on';
+      const server = deferred([edit]);
+      const result = request(server.next);
+      await flush();
+      expect(server.state.asked).to.equal(true);
+      // A setting change asks the server for this document's config meanwhile.
+      let settle!: () => void;
+      settling = new Promise(resolve => (settle = resolve));
+      try {
+        server.release();
+        await flush();
+        // The answer turns diagnostics off; the edits must not be applied.
+        mode = 'off';
+        settle();
+        expect(await result).to.deep.equal([]);
+      } finally {
+        settling = Promise.resolve();
+      }
+    });
   }
+
+  test('code actions wait for a lookup that started while the server answered', async () => {
+    mode = 'on';
+    const server = deferred(serverActions);
+    const result = gate.provideCodeActions(document, range, onSave, token, server.next);
+    await flush();
+    expect(server.state.asked).to.equal(true);
+    let settle!: () => void;
+    settling = new Promise(resolve => (settle = resolve));
+    try {
+      server.release();
+      await flush();
+      mode = 'quiet';
+      settle();
+      expect(await result).to.deep.equal([]);
+    } finally {
+      settling = Promise.resolve();
+    }
+  });
+
+  test('code actions wait until the mode is known', async () => {
+    let settle!: () => void;
+    settling = new Promise(resolve => (settle = resolve));
+    try {
+      mode = 'on';
+      const server = deferred(serverActions);
+      const result = gate.provideCodeActions(document, range, onSave, token, server.next);
+      await flush();
+      expect(server.state.asked, 'asked before the mode was known').to.equal(false);
+      mode = 'quiet';
+      settle();
+      server.release();
+      expect(await result).to.deep.equal([]);
+      expect(server.state.asked).to.equal(false);
+    } finally {
+      settling = Promise.resolve();
+    }
+  });
 });

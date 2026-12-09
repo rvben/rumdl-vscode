@@ -16,12 +16,33 @@ export type DiagnosticsMode = 'on' | 'quiet' | 'off';
 /** A mode, or `auto` to clear a choice and fall back to the next level. */
 export type DiagnosticsModeChoice = DiagnosticsMode | 'auto';
 
-/** Where the mode that applies to a document came from. */
-export type DiagnosticsModeSource = 'file' | 'workspace' | 'default';
+/**
+ * Where the mode that applies to a document came from: a choice for the file
+ * or the workspace, `rumdl.diagnostics.withoutProjectConfig` for a document no
+ * project config applies to, or the default.
+ */
+export type DiagnosticsModeSource = 'file' | 'workspace' | 'noProjectConfig' | 'default';
 
 export interface ResolvedDiagnosticsMode {
   mode: DiagnosticsMode;
   source: DiagnosticsModeSource;
+  /** Why an automatic mode applies, for `noProjectConfig`. */
+  reason?: string;
+}
+
+/** A mode that applies to a document when nobody chose one, and why. */
+export interface AutomaticMode {
+  mode: DiagnosticsMode;
+  reason: string;
+}
+
+/** Supplies the automatic mode of each document. */
+export interface AutomaticModeSource {
+  modeFor(uri: vscode.Uri): AutomaticMode | undefined;
+  /** Resolves once {@link modeFor} gives the document's current mode. */
+  settle(uri: vscode.Uri): Promise<void>;
+  /** Fires when the automatic mode of any document may have changed. */
+  readonly onDidChange: vscode.Event<void>;
 }
 
 const DIAGNOSTICS_MODES: readonly DiagnosticsMode[] = ['on', 'quiet', 'off'];
@@ -34,16 +55,23 @@ export function isDiagnosticsModeChoice(value: unknown): value is DiagnosticsMod
   return value === 'auto' || isDiagnosticsMode(value);
 }
 
-/** A file choice beats the workspace choice; with neither, diagnostics are on. */
+/**
+ * A file choice beats the workspace choice, which beats the automatic mode;
+ * with none of them, diagnostics are on.
+ */
 export function resolveDiagnosticsMode(
   fileMode: DiagnosticsMode | undefined,
-  workspaceMode: DiagnosticsMode | undefined
+  workspaceMode: DiagnosticsMode | undefined,
+  automatic?: AutomaticMode
 ): ResolvedDiagnosticsMode {
   if (fileMode) {
     return { mode: fileMode, source: 'file' };
   }
   if (workspaceMode) {
     return { mode: workspaceMode, source: 'workspace' };
+  }
+  if (automatic) {
+    return { mode: automatic.mode, source: 'noProjectConfig', reason: automatic.reason };
   }
   return { mode: 'on', source: 'default' };
 }
@@ -58,6 +86,8 @@ export function describeDiagnosticsMode(resolved: ResolvedDiagnosticsMode): stri
       return `${mode} for this file (not saved to files)`;
     case 'workspace':
       return `${mode} for this workspace (not saved to files)`;
+    case 'noProjectConfig':
+      return `${mode}, because ${resolved.reason ?? 'no project config applies to this file'}`;
     case 'default':
       return mode;
   }
@@ -81,11 +111,16 @@ export class DiagnosticsModeStore implements vscode.Disposable {
   private readonly untitled = new Map<string, DiagnosticsMode>();
   private readonly changeEmitter = new vscode.EventEmitter<void>();
   private readonly closeWatcher: vscode.Disposable;
+  private readonly automaticWatcher: vscode.Disposable | undefined;
 
-  /** Fires after any choice changes. */
+  /** Fires after any choice, or the automatic mode of any document, changes. */
   public readonly onDidChange = this.changeEmitter.event;
 
-  constructor(private readonly state: vscode.Memento) {
+  constructor(
+    private readonly state: vscode.Memento,
+    private readonly automatic?: AutomaticModeSource
+  ) {
+    this.automaticWatcher = automatic?.onDidChange(() => this.changeEmitter.fire());
     this.closeWatcher = vscode.workspace.onDidCloseTextDocument(document => {
       const key = document.uri.toString();
       if (!this.untitled.has(key)) {
@@ -102,11 +137,27 @@ export class DiagnosticsModeStore implements vscode.Disposable {
   }
 
   public resolve(uri: vscode.Uri): ResolvedDiagnosticsMode {
-    return resolveDiagnosticsMode(this.getFileMode(uri), this.getWorkspaceMode());
+    return resolveDiagnosticsMode(
+      this.getFileMode(uri),
+      this.getWorkspaceMode(),
+      this.automatic?.modeFor(uri)
+    );
   }
 
   public isOff(uri: vscode.Uri): boolean {
     return this.resolve(uri).mode === 'off';
+  }
+
+  /**
+   * Resolves once {@link resolve} gives the document's current mode: at once
+   * when a choice for the file or the workspace decides it, otherwise once
+   * the automatic mode is known.
+   */
+  public settle(uri: vscode.Uri): Promise<void> {
+    if (this.getFileMode(uri) || this.getWorkspaceMode()) {
+      return Promise.resolve();
+    }
+    return this.automatic?.settle(uri) ?? Promise.resolve();
   }
 
   /**
@@ -166,6 +217,7 @@ export class DiagnosticsModeStore implements vscode.Disposable {
 
   public dispose(): void {
     this.closeWatcher.dispose();
+    this.automaticWatcher?.dispose();
     this.changeEmitter.dispose();
   }
 

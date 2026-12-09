@@ -8,6 +8,7 @@ import { BundledToolsManager } from './bundledTools';
 import { ConfigDiagnosticProvider } from './diagnostics/configDiagnostics';
 import { DiagnosticsModeStore } from './diagnosticsMode';
 import { registerDiagnosticsModeCommands } from './diagnosticsModeCommands';
+import { ProjectConfigCache } from './projectConfig';
 
 let client: RumdlLanguageClient;
 let statusBar: StatusBarManager;
@@ -33,13 +34,18 @@ export async function activate(
     statusBar = new StatusBarManager();
     context.subscriptions.push(statusBar);
 
+    // Where each document's configuration comes from, as the server reports
+    // it, for the automatic mode of documents without a project config
+    const projectConfig = new ProjectConfigCache();
+    context.subscriptions.push(projectConfig);
+
     // Diagnostics mode choices that are not saved to files
-    diagnosticsModes = new DiagnosticsModeStore(context.workspaceState);
+    diagnosticsModes = new DiagnosticsModeStore(context.workspaceState, projectConfig);
     context.subscriptions.push(diagnosticsModes);
     context.subscriptions.push(registerDiagnosticsModeCommands(diagnosticsModes));
 
     // Initialize language client
-    client = new RumdlLanguageClient(statusBar, diagnosticsModes);
+    client = new RumdlLanguageClient(statusBar, diagnosticsModes, projectConfig);
     context.subscriptions.push(client);
 
     // Initialize command manager

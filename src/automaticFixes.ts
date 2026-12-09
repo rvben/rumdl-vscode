@@ -7,6 +7,8 @@ export interface FixGateModes {
   isOff(uri: vscode.Uri): boolean;
   /** rumdl may change the document on its own (diagnostics on). */
   allowsAutomaticFixes(uri: vscode.Uri): boolean;
+  /** Resolves once everything the document's mode depends on is known. */
+  settle(uri: vscode.Uri): Promise<void>;
 }
 
 type FixGateMiddleware = Required<
@@ -69,19 +71,26 @@ export function createFixGateMiddleware(modes: FixGateModes): FixGateMiddleware 
     uri: vscode.Uri,
     request: () => vscode.ProviderResult<vscode.TextEdit[]>
   ): Promise<vscode.TextEdit[] | null | undefined> => {
+    await modes.settle(uri);
     if (!modes.allowsAutomaticFixes(uri)) {
       return [];
     }
     const edits = await request();
+    // The setting or the server's configuration may have changed meanwhile.
+    await modes.settle(uri);
     return modes.allowsAutomaticFixes(uri) ? edits : [];
   };
 
   return {
     provideCodeActions: async (document, range, context, token, next) => {
+      await modes.settle(document.uri);
       if (isEmptyRequest(modes, document.uri, context)) {
         return [];
       }
-      return keepActions(document.uri, context, await next(document, range, context, token));
+      const actions = await next(document, range, context, token);
+      // The setting or the server's configuration may have changed meanwhile.
+      await modes.settle(document.uri);
+      return keepActions(document.uri, context, actions);
     },
     willSaveWaitUntil: async (event, next) =>
       (await gateEdits(event.document.uri, () => next(event))) ?? [],

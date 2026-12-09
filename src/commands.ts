@@ -108,6 +108,11 @@ export class CommandManager implements vscode.Disposable {
       range,
       RUMDL_FIX_ALL_KIND.value
     );
+    // A setting change while the providers answered can still be looked up.
+    await this.modes?.settle(document.uri);
+    if (document.isClosed) {
+      return undefined;
+    }
     if (this.modes && !this.modes.allowsAutomaticFixes(document.uri)) {
       return undefined;
     }
@@ -131,6 +136,7 @@ export class CommandManager implements vscode.Disposable {
       return;
     }
 
+    await this.modes?.settle(editor.document.uri);
     if (this.modes && !this.modes.allowsAutomaticFixes(editor.document.uri)) {
       const mode = this.modes.resolve(editor.document.uri).mode;
       showInformationMessage(`rumdl diagnostics are ${mode} for this file, so it was not fixed`);
@@ -182,6 +188,7 @@ export class CommandManager implements vscode.Disposable {
 
       // Find all Markdown files, leaving out files with diagnostics quiet or off
       const allMarkdownFiles = await WorkspaceUtils.findMarkdownFiles();
+      await Promise.all(allMarkdownFiles.map(uri => this.modes?.settle(uri)));
       const markdownFiles = allMarkdownFiles.filter(
         uri => this.modes?.allowsAutomaticFixes(uri) ?? true
       );

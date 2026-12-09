@@ -37,6 +37,12 @@ export interface RumdlConfig {
   };
 }
 
+/**
+ * Settings only the extension reads, which take effect without restarting the
+ * language server. They are not part of {@link RumdlConfig}.
+ */
+export const CLIENT_ONLY_SETTINGS: readonly string[] = ['rumdl.diagnostics.withoutProjectConfig'];
+
 export function shouldRunLanguageServer(enabled: boolean, workspaceTrusted: boolean): boolean {
   return enabled && workspaceTrusted;
 }
@@ -83,11 +89,27 @@ export class ConfigurationManager {
     };
   }
 
+  /**
+   * Calls `callback` when a setting the language server depends on changes.
+   * A change to a setting only the extension reads (see
+   * {@link CLIENT_ONLY_SETTINGS}) is left to the code that reads it, unless
+   * the same change also touched a server setting.
+   */
   public static onConfigurationChanged(callback: (config: RumdlConfig) => void): vscode.Disposable {
+    let previous = JSON.stringify(this.getConfiguration());
     return vscode.workspace.onDidChangeConfiguration(event => {
-      if (event.affectsConfiguration('rumdl')) {
-        callback(this.getConfiguration());
+      if (!event.affectsConfiguration('rumdl')) {
+        return;
       }
+      const config = this.getConfiguration();
+      const current = JSON.stringify(config);
+      const clientOnly = CLIENT_ONLY_SETTINGS.some(setting => event.affectsConfiguration(setting));
+      const unchanged = current === previous;
+      previous = current;
+      if (clientOnly && unchanged) {
+        return;
+      }
+      callback(config);
     });
   }
 

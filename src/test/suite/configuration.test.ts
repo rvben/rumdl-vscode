@@ -228,4 +228,36 @@ suite('Configuration Tests', () => {
     // Restore original value
     await config.update('server.logLevel', 'info', vscode.ConfigurationTarget.Global);
   });
+
+  test('a setting only the extension reads does not reach the server', async function () {
+    this.timeout(10000);
+    const config = vscode.workspace.getConfiguration('rumdl');
+    const seen: string[] = [];
+    const disposable = ConfigurationManager.onConfigurationChanged(newConfig => {
+      seen.push(newConfig.server.logLevel);
+    });
+    try {
+      await config.update(
+        'diagnostics.withoutProjectConfig',
+        'quiet',
+        vscode.ConfigurationTarget.Global
+      );
+      // Control: a server setting changed afterwards is reported, so the
+      // client-only change had its chance to be reported first.
+      await config.update('server.logLevel', 'debug', vscode.ConfigurationTarget.Global);
+      const deadline = Date.now() + 5000;
+      while (seen.length === 0 && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      expect(seen).to.deep.equal(['debug']);
+    } finally {
+      disposable.dispose();
+      await config.update(
+        'diagnostics.withoutProjectConfig',
+        undefined,
+        vscode.ConfigurationTarget.Global
+      );
+      await config.update('server.logLevel', 'info', vscode.ConfigurationTarget.Global);
+    }
+  });
 });

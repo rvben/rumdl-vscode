@@ -204,6 +204,22 @@
           "default": true,
           "description": "Remove duplicate diagnostics (useful if multiple markdown linters are active)"
         },
+        "rumdl.diagnostics.withoutProjectConfig": {
+          "type": "string",
+          "enum": [
+            "on",
+            "quiet",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Show diagnostics as usual",
+            "Show diagnostics as hints, without automatic fixes",
+            "Show no diagnostics and make no automatic fixes"
+          ],
+          "default": "on",
+          "scope": "resource",
+          "markdownDescription": "Diagnostics mode for files that no project chose a rumdl or markdownlint config for: the server found no config file, or only your user-level rumdl config. Use `quiet` or `off` to keep rumdl unobtrusive in other people's repositories. A mode set with **rumdl: Set diagnostics mode** takes precedence. Needs a rumdl server that reports config sources (bundled with this extension)."
+        },
         "rumdl.linkCompletions.enable": {
           "type": "boolean",
           "default": true,

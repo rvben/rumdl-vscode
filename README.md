@@ -120,12 +120,37 @@ Each offers these modes:
   [Fix on Save](#fix-on-save)), and the Fix All commands skip it.
 - **Off** - No diagnostics or quick fixes either. Completions, link navigation
   and symbols keep working.
-- **Automatic** - Clear the choice.
+- **Automatic** - Clear the choice: the workspace choice applies, then
+  `rumdl.diagnostics.withoutProjectConfig` (below), then On.
 
 Choices are kept in VS Code's storage for this workspace: they last after a
 restart, but never write to the project or affect other windows. A file choice
 takes precedence over the workspace choice, so you can turn a single file back
 on in a workspace that is off.
+
+### Projects Without a rumdl Config
+
+To keep rumdl out of the way in projects that never chose it, set a mode for
+files that no project config applies to:
+
+```json
+{ "rumdl.diagnostics.withoutProjectConfig": "quiet" }
+```
+
+It applies when rumdl lints a file with no config file at all, or with only your
+user-level config (such as `~/.config/rumdl/rumdl.toml`). A file under a
+`.rumdl.toml`, `rumdl.toml`, `.config/rumdl.toml`, a `pyproject.toml` with a
+`[tool.rumdl]` section, a markdownlint config, or the file named by
+`rumdl.configPath` keeps its diagnostics. The rumdl server reports which config
+it lints each file with, so this always matches the config rumdl actually uses,
+and adding or removing a config file takes effect at once. The default, `on`,
+changes nothing. A file or workspace choice takes precedence, and the status bar
+tooltip says when this setting is why a file is quiet or off.
+
+This needs the rumdl server bundled with the extension, or a rumdl server of
+version 0.4.2 or later.
+
+### Key Bindings and `when` Clauses
 
 To bind a mode to a key, pass it as the argument:
 
@@ -192,6 +217,7 @@ The extension uses VS Code's standard configuration system. Open Settings (Cmd/C
 | `rumdl.server.logLevel` | Server log level (`error`, `warn`, `info`, `debug`, `trace`) | `"info"` |
 | `rumdl.trace.server` | Trace LSP messages (`off`, `messages`, `verbose`) | `"off"` |
 | `rumdl.diagnostics.deduplicate` | Remove duplicate diagnostics (useful if multiple markdown linters are active) | `true` |
+| `rumdl.diagnostics.withoutProjectConfig` | Diagnostics mode (`on`, `quiet`, `off`) for files no rumdl or markdownlint project config applies to. See [Projects Without a rumdl Config](#projects-without-a-rumdl-config). | `"on"` |
 | `rumdl.linkCompletions.enable` | Provide file path and heading anchor completions inside markdown link targets | `true` |
 | `rumdl.linkCompletions.contentRoots` | Root directories used to resolve absolute link completions (paths starting with `/`). Relative entries resolve against each workspace folder. When empty, workspace folders are used. | `[]` |
 | `rumdl.linkNavigation.enable` | Provide hover preview, go-to-definition, find-references, and rename for markdown links. Disable to avoid conflicts with other markdown extensions. | `true` |
