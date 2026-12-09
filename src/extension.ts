@@ -19,7 +19,7 @@ let reconciliationQueue: Promise<void> = Promise.resolve();
 
 export async function activate(
   context: vscode.ExtensionContext
-): Promise<{ client: RumdlLanguageClient }> {
+): Promise<{ client: RumdlLanguageClient; statusBar: StatusBarManager }> {
   // Initialize logger first
   Logger.initialize('rumdl');
 
@@ -79,7 +79,7 @@ export async function activate(
     if (activeEditor && isSupportedDocument(activeEditor.document)) {
       updateStatusBarForDocument(activeEditor.document);
     }
-    updateDiagnosticsModeForEditor(activeEditor);
+    updateDiagnosticsModeForDocument(activeEditor?.document);
 
     Logger.info('rumdl extension activated successfully');
 
@@ -91,7 +91,7 @@ export async function activate(
     }
 
     // Return the client for testing purposes
-    return { client };
+    return { client, statusBar };
   } catch (error) {
     Logger.error('Failed to activate rumdl extension', error as Error);
     showErrorMessage(
@@ -104,7 +104,7 @@ export async function activate(
     });
 
     // Still return client even if there was an error
-    return { client };
+    return { client, statusBar };
   }
 }
 
@@ -164,12 +164,18 @@ function registerEventHandlers(context: vscode.ExtensionContext): void {
 
   // Handle active editor changes to update status
   const activeEditorWatcher = vscode.window.onDidChangeActiveTextEditor(editor => {
-    updateDiagnosticsModeForEditor(editor);
     if (editor && isSupportedDocument(editor.document)) {
       Logger.debug(`Active editor changed to Markdown file: ${editor.document.uri.fsPath}`);
-      updateStatusBarForDocument(editor.document);
-    } else {
-      statusBar.updateIssueCount(0, 0);
+    }
+    updateStatusForDocument(editor?.document);
+  });
+
+  // Changing a document's language in place keeps the active editor but closes
+  // and reopens its document, which can make it supported or unsupported.
+  const languageChangeWatcher = vscode.workspace.onDidOpenTextDocument(document => {
+    const editor = vscode.window.activeTextEditor;
+    if (editor && editor.document.uri.toString() === document.uri.toString()) {
+      updateStatusForDocument(document);
     }
   });
 
@@ -186,7 +192,7 @@ function registerEventHandlers(context: vscode.ExtensionContext): void {
   });
 
   const diagnosticsModeWatcher = diagnosticsModes.onDidChange(() =>
-    updateDiagnosticsModeForEditor(vscode.window.activeTextEditor)
+    updateDiagnosticsModeForDocument(vscode.window.activeTextEditor?.document)
   );
 
   context.subscriptions.push(
@@ -194,8 +200,19 @@ function registerEventHandlers(context: vscode.ExtensionContext): void {
     workspaceFoldersWatcher,
     workspaceTrustWatcher,
     activeEditorWatcher,
+    languageChangeWatcher,
     diagnosticsWatcher
   );
+}
+
+/** Bring the status bar and context key in line with the active document. */
+function updateStatusForDocument(document: vscode.TextDocument | undefined): void {
+  updateDiagnosticsModeForDocument(document);
+  if (document && isSupportedDocument(document)) {
+    updateStatusBarForDocument(document);
+  } else {
+    statusBar.updateIssueCount(0, 0);
+  }
 }
 
 /**
@@ -203,11 +220,9 @@ function registerEventHandlers(context: vscode.ExtensionContext): void {
  * `rumdl.diagnosticsMode` context key (empty when no supported document is
  * active), so users can write their own `when` clauses.
  */
-function updateDiagnosticsModeForEditor(editor: vscode.TextEditor | undefined): void {
+function updateDiagnosticsModeForDocument(document: vscode.TextDocument | undefined): void {
   const resolved =
-    editor && isSupportedDocument(editor.document)
-      ? diagnosticsModes.resolve(editor.document.uri)
-      : undefined;
+    document && isSupportedDocument(document) ? diagnosticsModes.resolve(document.uri) : undefined;
   statusBar.setDiagnosticsMode(resolved);
   void vscode.commands.executeCommand('setContext', 'rumdl.diagnosticsMode', resolved?.mode);
 }

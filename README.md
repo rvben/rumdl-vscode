@@ -110,9 +110,9 @@ diagnostics off for one file or the whole workspace, without changing any files:
 - **`rumdl: Reset diagnostics mode`** - Clear every file and workspace choice
 
 Each offers **On**, **Off** and **Automatic** (clear the choice). With
-diagnostics off, the file gets no diagnostics, quick fixes or fix-on-save, and
-the Fix All commands skip it. Completions, link navigation and symbols keep
-working.
+diagnostics off, the file gets no diagnostics, quick fixes, formatting or
+fix-on-save (by any of the options under [Fix on Save](#fix-on-save)), and the
+Fix All commands skip it. Completions, link navigation and symbols keep working.
 
 Choices are kept in VS Code's storage for this workspace: they last after a
 restart, but never write to the project or affect other windows. A file choice

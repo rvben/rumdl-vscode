@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { expect } from 'chai';
 import { RumdlLanguageClient } from '../client';
+import { StatusBarManager } from '../statusBar';
 
 export { expect };
 
@@ -46,6 +47,14 @@ export async function waitForLanguageServer(timeout = 10000): Promise<void> {
   }
 
   console.warn('Language server did not start within timeout');
+}
+
+export function getStatusBar(): StatusBarManager | undefined {
+  const extension = vscode.extensions.getExtension(EXTENSION_ID);
+  if (extension && extension.isActive && extension.exports) {
+    return extension.exports.statusBar;
+  }
+  return undefined;
 }
 
 export function getLanguageClient(): RumdlLanguageClient | undefined {

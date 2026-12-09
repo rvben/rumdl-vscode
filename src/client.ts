@@ -27,6 +27,15 @@ import { guardOutputChannel } from './serverLogs';
 import { DiagnosticsModeStore } from './diagnosticsMode';
 
 /**
+ * The pulled report for a document with diagnostics off. It carries no result
+ * id, so the first pull after diagnostics are turned back on gets a full
+ * report rather than "unchanged" against this empty one.
+ */
+function emptyFullReport(): vsdiag.FullDocumentDiagnosticReport {
+  return { kind: 'full' as vsdiag.DocumentDiagnosticReportKind.full, items: [] };
+}
+
+/**
  * LSP initialization options sent to the rumdl server.
  *
  * Field names use camelCase per the LSP specification (rumdl v0.0.171+).
@@ -279,13 +288,19 @@ export class RumdlLanguageClient implements vscode.Disposable {
           },
           provideDiagnostics: async (document, previousResultId, token, next) => {
             const uri = document instanceof vscode.Uri ? document : document.uri;
-            const heldReport = this.diagnosticPullGate?.heldReport(
-              uri.toString(),
-              this.isDirty(document)
-            );
+            const isDirty = this.isDirty(document);
+            // Answer for a document with diagnostics off without asking the
+            // server, so its diagnostics clear at once rather than after a lint
+            // whose result would be discarded. With lint.run onSave, a clean
+            // document is still linted so the gate keeps the saved report it
+            // shows if diagnostics are turned back on before the next save.
+            if (this.isOff(uri) && (isDirty || !this.diagnosticPullGate?.holdsWhileDirty)) {
+              return emptyFullReport();
+            }
+            const heldReport = this.diagnosticPullGate?.heldReport(uri.toString(), isDirty);
             if (heldReport) {
               Logger.debug(`Holding saved diagnostics for dirty document ${uri}`);
-              return this.applyModeToReport(uri, heldReport);
+              return heldReport;
             }
 
             const report = await next(document, previousResultId, token);
@@ -302,11 +317,19 @@ export class RumdlLanguageClient implements vscode.Disposable {
           },
           // With diagnostics off, the document gets no fixes either: no quick
           // fixes, no source.fixAll (so editor.codeActionsOnSave and the Fix All
-          // commands leave it alone), and no server-side fix-on-save.
+          // commands leave it alone), no server-side fix-on-save, and no
+          // formatting, which applies the same fixes (editor.formatOnSave and
+          // Format Document leave it alone too).
           provideCodeActions: (document, range, context, token, next) =>
             this.isOff(document.uri) ? [] : next(document, range, context, token),
           willSaveWaitUntil: (event, next) =>
             this.isOff(event.document.uri) ? Promise.resolve([]) : next(event),
+          provideDocumentFormattingEdits: (document, options, token, next) =>
+            this.isOff(document.uri) ? [] : next(document, options, token),
+          provideDocumentRangeFormattingEdits: (document, range, options, token, next) =>
+            this.isOff(document.uri) ? [] : next(document, range, options, token),
+          provideDocumentRangesFormattingEdits: (document, ranges, options, token, next) =>
+            this.isOff(document.uri) ? [] : next(document, ranges, options, token),
         },
         initializationOptions,
       };
@@ -500,9 +523,8 @@ export class RumdlLanguageClient implements vscode.Disposable {
   }
 
   /**
-   * Empty a pulled report when diagnostics are off for the document. The
-   * result id is dropped too, so the next pull after turning diagnostics back
-   * on gets a full report rather than "unchanged" against the empty one.
+   * Empty a pulled report when diagnostics were turned off for the document
+   * while the server was answering.
    */
   private applyModeToReport<T extends vsdiag.DocumentDiagnosticReport | null | undefined>(
     uri: vscode.Uri,
@@ -511,7 +533,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
     if (!report || !this.isOff(uri)) {
       return report;
     }
-    return { kind: 'full' as vsdiag.DocumentDiagnosticReportKind.full, items: [] };
+    return emptyFullReport();
   }
 
   private clearDiagnosticCaches(): void {

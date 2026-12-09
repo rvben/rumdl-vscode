@@ -16,6 +16,11 @@ export class DiagnosticPullGate {
 
   constructor(private readonly holdWhileDirty: boolean) {}
 
+  /** Whether reports are held for dirty documents, i.e. linting runs on save. */
+  public get holdsWhileDirty(): boolean {
+    return this.holdWhileDirty;
+  }
+
   /** Return the last accepted report when this pull must remain on-save-only. */
   public heldReport(
     uri: string,

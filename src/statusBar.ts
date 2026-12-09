@@ -51,6 +51,12 @@ export class StatusBarManager implements vscode.Disposable {
     this.updateStatusBar();
   }
 
+  /** The command run when the item is clicked. */
+  public get clickCommand(): string | undefined {
+    const command = this.statusBarItem.command;
+    return typeof command === 'string' ? command : command?.command;
+  }
+
   /**
    * Show the diagnostics mode of the active document, or `undefined` when the
    * active editor is not a supported document. With a document, clicking the

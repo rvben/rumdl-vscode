@@ -67,16 +67,33 @@ const FILES_KEY = 'rumdl.diagnosticsMode.files';
  * survive restarts but never touch the repository and never affect other
  * windows - the same model VS Code uses for "Disable (Workspace)" on
  * extensions. Untitled documents have no stable identity across restarts, so
- * their choices are kept in memory only.
+ * their choices are kept in memory only, and only while the document is open:
+ * VS Code gives the next new untitled document a freed `Untitled-N` name, which
+ * must not inherit the choice made for the discarded one.
  */
 export class DiagnosticsModeStore implements vscode.Disposable {
   private readonly untitled = new Map<string, DiagnosticsMode>();
   private readonly changeEmitter = new vscode.EventEmitter<void>();
+  private readonly closeWatcher: vscode.Disposable;
 
   /** Fires after any choice changes. */
   public readonly onDidChange = this.changeEmitter.event;
 
-  constructor(private readonly state: vscode.Memento) {}
+  constructor(private readonly state: vscode.Memento) {
+    this.closeWatcher = vscode.workspace.onDidCloseTextDocument(document => {
+      const key = document.uri.toString();
+      if (!this.untitled.has(key)) {
+        return;
+      }
+      // A language change closes and at once reopens the document under the
+      // same URI, so the choice is dropped only if it stays closed.
+      setTimeout(() => {
+        if (!vscode.workspace.textDocuments.some(open => open.uri.toString() === key)) {
+          this.untitled.delete(key);
+        }
+      }, 0);
+    });
+  }
 
   public resolve(uri: vscode.Uri): ResolvedDiagnosticsMode {
     return resolveDiagnosticsMode(this.getFileMode(uri), this.getWorkspaceMode());
@@ -134,6 +151,7 @@ export class DiagnosticsModeStore implements vscode.Disposable {
   }
 
   public dispose(): void {
+    this.closeWatcher.dispose();
     this.changeEmitter.dispose();
   }
 
