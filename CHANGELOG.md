@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.6](https://github.com/rvben/rumdl-vscode/compare/v0.2.5...v0.2.6) - 2026-12-09
+
+### Added
+
+- turn rumdl diagnostics off per file or workspace ([0978433](https://github.com/rvben/rumdl-vscode/commit/0978433d9fba18d48692d6e5c415cde0e1e0ac24))
+
+### Fixed
+
+- **diagnostics-mode**: cover formatting, untitled reuse and on-save linting ([8d42057](https://github.com/rvben/rumdl-vscode/commit/8d4205707647a1bc6c98e64ba465fe860a813c8d))
+
 ## [0.2.5](https://github.com/rvben/rumdl-vscode/compare/v0.2.4...v0.2.5) - 2026-12-08
 
 ### Changed
