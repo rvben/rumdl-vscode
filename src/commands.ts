@@ -89,6 +89,31 @@ export class CommandManager implements vscode.Disposable {
     context.subscriptions.push(...this.disposables);
   }
 
+  /**
+   * rumdl's fix-all action for a document, or undefined when there is none or
+   * its diagnostics are no longer on. VS Code answers only once every code
+   * action provider has, so the mode can change after rumdl's own answer
+   * passed the gate; it is checked again here, just before the fix applies.
+   */
+  private async fixAllActionFor(
+    document: vscode.TextDocument
+  ): Promise<vscode.CodeAction | undefined> {
+    const range = new vscode.Range(
+      document.positionAt(0),
+      document.positionAt(document.getText().length)
+    );
+    const codeActions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+      'vscode.executeCodeActionProvider',
+      document.uri,
+      range,
+      RUMDL_FIX_ALL_KIND.value
+    );
+    if (this.modes && !this.modes.allowsAutomaticFixes(document.uri)) {
+      return undefined;
+    }
+    return findRumdlFixAllAction(codeActions);
+  }
+
   private async fixAll(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
@@ -106,32 +131,14 @@ export class CommandManager implements vscode.Disposable {
       return;
     }
 
-    if (this.modes?.isOff(editor.document.uri)) {
-      showInformationMessage('rumdl diagnostics are off for this file, so it was not fixed');
+    if (this.modes && !this.modes.allowsAutomaticFixes(editor.document.uri)) {
+      const mode = this.modes.resolve(editor.document.uri).mode;
+      showInformationMessage(`rumdl diagnostics are ${mode} for this file, so it was not fixed`);
       return;
     }
 
     try {
-      // Get source.fixAll code action from LSP
-      const range = new vscode.Range(
-        editor.document.positionAt(0),
-        editor.document.positionAt(editor.document.getText().length)
-      );
-
-      const codeActions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-        'vscode.executeCodeActionProvider',
-        editor.document.uri,
-        range,
-        RUMDL_FIX_ALL_KIND.value
-      );
-
-      if (!codeActions || codeActions.length === 0) {
-        showInformationMessage('No auto-fixable issues found');
-        return;
-      }
-
-      // Find the source.fixAll action
-      const fixAllAction = findRumdlFixAllAction(codeActions);
+      const fixAllAction = await this.fixAllActionFor(editor.document);
 
       if (!fixAllAction) {
         showInformationMessage('No rumdl auto-fixes available');
@@ -173,16 +180,18 @@ export class CommandManager implements vscode.Disposable {
     try {
       Logger.info('Executing fix all workspace command');
 
-      // Find all Markdown files, leaving out files with diagnostics off
+      // Find all Markdown files, leaving out files with diagnostics quiet or off
       const allMarkdownFiles = await WorkspaceUtils.findMarkdownFiles();
-      const markdownFiles = allMarkdownFiles.filter(uri => !this.modes?.isOff(uri));
+      const markdownFiles = allMarkdownFiles.filter(
+        uri => this.modes?.allowsAutomaticFixes(uri) ?? true
+      );
       const skipped = allMarkdownFiles.length - markdownFiles.length;
       const skippedNote =
         skipped > 0
-          ? ` (skipped ${skipped} file${skipped === 1 ? '' : 's'} with diagnostics off)`
+          ? ` (skipped ${skipped} file${skipped === 1 ? '' : 's'} with diagnostics quiet or off)`
           : '';
       if (skipped > 0) {
-        Logger.info(`Skipping ${skipped} Markdown files with rumdl diagnostics off`);
+        Logger.info(`Skipping ${skipped} Markdown files with rumdl diagnostics quiet or off`);
       }
 
       if (markdownFiles.length === 0) {
@@ -205,25 +214,7 @@ export class CommandManager implements vscode.Disposable {
           // Open the document
           const document = await vscode.workspace.openTextDocument(fileUri);
 
-          // Get all code actions for the document
-          const range = new vscode.Range(
-            document.positionAt(0),
-            document.positionAt(document.getText().length)
-          );
-
-          const codeActions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-            'vscode.executeCodeActionProvider',
-            document.uri,
-            range,
-            RUMDL_FIX_ALL_KIND.value
-          );
-
-          if (!codeActions || codeActions.length === 0) {
-            return { file: fileUri, fixedCount: 0 };
-          }
-
-          // Find the source.fixAll action
-          const fixAllAction = findRumdlFixAllAction(codeActions);
+          const fixAllAction = await this.fixAllActionFor(document);
 
           if (!fixAllAction) {
             return { file: fileUri, fixedCount: 0 };

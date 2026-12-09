@@ -24,7 +24,8 @@ import { DiagnosticLike, deduplicate } from './diagnosticDedup';
 import { DiagnosticPullGate } from './diagnosticPullGate';
 import { ServerRestartPolicy } from './restartPolicy';
 import { guardOutputChannel } from './serverLogs';
-import { DiagnosticsModeStore } from './diagnosticsMode';
+import { createFixGateMiddleware } from './automaticFixes';
+import { DiagnosticsMode, DiagnosticsModeStore } from './diagnosticsMode';
 
 /**
  * The pulled report for a document with diagnostics off. It carries no result
@@ -33,6 +34,20 @@ import { DiagnosticsModeStore } from './diagnosticsMode';
  */
 function emptyFullReport(): vsdiag.FullDocumentDiagnosticReport {
   return { kind: 'full' as vsdiag.DocumentDiagnosticReportKind.full, items: [] };
+}
+
+/**
+ * A copy of a diagnostic shown as a hint. The copy keeps the original's class
+ * and fields (including the server's `data`, which code actions send back), so
+ * only the severity differs.
+ */
+function asHint(diagnostic: vscode.Diagnostic): vscode.Diagnostic {
+  const hint = Object.assign(
+    Object.create(Object.getPrototypeOf(diagnostic) as object) as vscode.Diagnostic,
+    diagnostic
+  );
+  hint.severity = vscode.DiagnosticSeverity.Hint;
+  return hint;
 }
 
 /**
@@ -131,6 +146,27 @@ export class RumdlLanguageClient implements vscode.Disposable {
     return this.modes?.isOff(uri) ?? false;
   }
 
+  /** Whether rumdl may change this document on its own: only with diagnostics on. */
+  private allowsAutomaticFixes(uri: vscode.Uri): boolean {
+    return this.modes?.allowsAutomaticFixes(uri) ?? true;
+  }
+
+  private modeOf(uri: vscode.Uri): DiagnosticsMode {
+    return this.modes?.resolve(uri).mode ?? 'on';
+  }
+
+  /** Diagnostics as the document's mode shows them: as is, as hints, or none. */
+  private applyMode(uri: vscode.Uri, diagnostics: vscode.Diagnostic[]): vscode.Diagnostic[] {
+    switch (this.modeOf(uri)) {
+      case 'on':
+        return diagnostics;
+      case 'quiet':
+        return diagnostics.map(asHint);
+      case 'off':
+        return [];
+    }
+  }
+
   /**
    * Show diagnostics again under the current modes. Pushed diagnostics are
    * re-applied from the cache; pulled diagnostics are pulled again, which the
@@ -143,7 +179,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
     }
     for (const [key, diagnostics] of this.pushedDiagnostics) {
       const uri = vscode.Uri.parse(key);
-      client.diagnostics?.set(uri, this.isOff(uri) ? [] : diagnostics);
+      client.diagnostics?.set(uri, this.applyMode(uri, diagnostics));
     }
     client.getFeature(DocumentDiagnosticRequest.method)?.refresh();
   }
@@ -284,7 +320,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
             } else {
               this.pushedDiagnostics.delete(uri.toString());
             }
-            next(uri, this.isOff(uri) ? [] : accepted);
+            next(uri, this.applyMode(uri, accepted));
           },
           provideDiagnostics: async (document, previousResultId, token, next) => {
             const uri = document instanceof vscode.Uri ? document : document.uri;
@@ -300,7 +336,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
             const heldReport = this.diagnosticPullGate?.heldReport(uri.toString(), isDirty);
             if (heldReport) {
               Logger.debug(`Holding saved diagnostics for dirty document ${uri}`);
-              return heldReport;
+              return this.applyModeToReport(uri, heldReport);
             }
 
             const report = await next(document, previousResultId, token);
@@ -315,21 +351,10 @@ export class RumdlLanguageClient implements vscode.Disposable {
             }
             return this.applyModeToReport(uri, report);
           },
-          // With diagnostics off, the document gets no fixes either: no quick
-          // fixes, no source.fixAll (so editor.codeActionsOnSave and the Fix All
-          // commands leave it alone), no server-side fix-on-save, and no
-          // formatting, which applies the same fixes (editor.formatOnSave and
-          // Format Document leave it alone too).
-          provideCodeActions: (document, range, context, token, next) =>
-            this.isOff(document.uri) ? [] : next(document, range, context, token),
-          willSaveWaitUntil: (event, next) =>
-            this.isOff(event.document.uri) ? Promise.resolve([]) : next(event),
-          provideDocumentFormattingEdits: (document, options, token, next) =>
-            this.isOff(document.uri) ? [] : next(document, options, token),
-          provideDocumentRangeFormattingEdits: (document, range, options, token, next) =>
-            this.isOff(document.uri) ? [] : next(document, range, options, token),
-          provideDocumentRangesFormattingEdits: (document, ranges, options, token, next) =>
-            this.isOff(document.uri) ? [] : next(document, ranges, options, token),
+          ...createFixGateMiddleware({
+            isOff: uri => this.isOff(uri),
+            allowsAutomaticFixes: uri => this.allowsAutomaticFixes(uri),
+          }),
         },
         initializationOptions,
       };
@@ -523,17 +548,28 @@ export class RumdlLanguageClient implements vscode.Disposable {
   }
 
   /**
-   * Empty a pulled report when diagnostics were turned off for the document
-   * while the server was answering.
+   * A pulled report as the document's mode shows it. Off empties it (diagnostics
+   * may have been turned off while the server was answering); quiet shows its
+   * items as hints, without a result id so the first pull after diagnostics are
+   * turned back on gets a full report rather than "unchanged" against hints.
    */
   private applyModeToReport<T extends vsdiag.DocumentDiagnosticReport | null | undefined>(
     uri: vscode.Uri,
     report: T
   ): T | vsdiag.FullDocumentDiagnosticReport {
-    if (!report || !this.isOff(uri)) {
+    if (!report) {
       return report;
     }
-    return emptyFullReport();
+    if (this.isOff(uri)) {
+      return emptyFullReport();
+    }
+    if (this.modeOf(uri) !== 'quiet' || !('items' in report)) {
+      return report;
+    }
+    return {
+      kind: 'full' as vsdiag.DocumentDiagnosticReportKind.full,
+      items: this.applyMode(uri, report.items),
+    };
   }
 
   private clearDiagnosticCaches(): void {

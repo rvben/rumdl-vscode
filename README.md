@@ -99,20 +99,28 @@ Access these commands via the Command Palette (`Cmd/Ctrl + Shift + P`):
 - **`rumdl: Check Extension Status`** - Display extension status and configuration
 - **`rumdl: Test Configuration Discovery`** - Debug configuration file discovery and test rumdl settings
 
-## Turning Diagnostics Off
+## Quieting or Turning Off Diagnostics
 
-Reading Markdown from a project that doesn't follow rumdl's rules? Turn rumdl's
-diagnostics off for one file or the whole workspace, without changing any files:
+Reading Markdown from a project that doesn't follow rumdl's rules? Quiet rumdl's
+diagnostics or turn them off for one file or the whole workspace, without
+changing any files:
 
 - **`rumdl: Set diagnostics mode for this file…`** - Also opened by clicking the
   rumdl status bar item
 - **`rumdl: Set diagnostics mode for this workspace…`**
 - **`rumdl: Reset diagnostics mode`** - Clear every file and workspace choice
 
-Each offers **On**, **Off** and **Automatic** (clear the choice). With
-diagnostics off, the file gets no diagnostics, quick fixes, formatting or
-fix-on-save (by any of the options under [Fix on Save](#fix-on-save)), and the
-Fix All commands skip it. Completions, link navigation and symbols keep working.
+Each offers these modes:
+
+- **On** - Diagnostics, quick fixes and fixes as usual.
+- **Quiet** - Diagnostics are shown as hints: no squiggles and no entries in the
+  Problems panel, only a faint marker in the editor. Quick fixes stay available
+  for the issue under the cursor, but rumdl never changes the file on its own:
+  no formatting and no fix-on-save (by any of the options under
+  [Fix on Save](#fix-on-save)), and the Fix All commands skip it.
+- **Off** - No diagnostics or quick fixes either. Completions, link navigation
+  and symbols keep working.
+- **Automatic** - Clear the choice.
 
 Choices are kept in VS Code's storage for this workspace: they last after a
 restart, but never write to the project or affect other windows. A file choice
@@ -125,8 +133,8 @@ To bind a mode to a key, pass it as the argument:
 { "key": "ctrl+alt+m", "command": "rumdl.setFileMode", "args": "off" }
 ```
 
-The `rumdl.diagnosticsMode` context key (`on` or `off`) is available in `when`
-clauses.
+The `rumdl.diagnosticsMode` context key (`on`, `quiet` or `off`) is available
+in `when` clauses.
 
 ## Fix on Save
 

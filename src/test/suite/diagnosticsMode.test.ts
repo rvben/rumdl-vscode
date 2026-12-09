@@ -53,13 +53,28 @@ suite('Diagnostics Mode Tests', () => {
     expect(describeDiagnosticsMode({ mode: 'off', source: 'workspace' })).to.equal(
       'Off for this workspace (not saved to files)'
     );
+    expect(describeDiagnosticsMode({ mode: 'quiet', source: 'file' })).to.equal(
+      'Quiet for this file (not saved to files)'
+    );
     expect(describeDiagnosticsMode({ mode: 'on', source: 'default' })).to.equal('On');
+  });
+
+  test('only diagnostics on allow automatic fixes', async () => {
+    const store = new DiagnosticsModeStore(new MemoryMemento());
+    expect(store.allowsAutomaticFixes(file)).to.equal(true);
+    await store.setFileMode(file, 'quiet');
+    expect(store.allowsAutomaticFixes(file)).to.equal(false);
+    expect(store.isOff(file)).to.equal(false);
+    await store.setFileMode(file, 'off');
+    expect(store.allowsAutomaticFixes(file)).to.equal(false);
+    store.dispose();
   });
 
   test('accepts only known command arguments', () => {
     expect(isDiagnosticsModeChoice('off')).to.equal(true);
     expect(isDiagnosticsModeChoice('auto')).to.equal(true);
-    expect(isDiagnosticsModeChoice('quiet')).to.equal(false);
+    expect(isDiagnosticsModeChoice('quiet')).to.equal(true);
+    expect(isDiagnosticsModeChoice('loud')).to.equal(false);
     expect(isDiagnosticsModeChoice(undefined)).to.equal(false);
   });
 

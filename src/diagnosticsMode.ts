@@ -4,10 +4,14 @@ import * as vscode from 'vscode';
  * How rumdl diagnostics are shown for a document.
  *
  * - `on`: diagnostics and fixes as usual.
+ * - `quiet`: diagnostics shown as hints, which VS Code draws without a
+ *   squiggle and leaves out of the Problems panel. Quick fixes are offered,
+ *   but rumdl never changes the document on its own: no fix-on-save, no
+ *   `source.fixAll`, no formatting, and the Fix All commands skip it.
  * - `off`: no diagnostics, no code actions, no fix-on-save. Other server
  *   features (completions, navigation, symbols, hover) keep working.
  */
-export type DiagnosticsMode = 'on' | 'off';
+export type DiagnosticsMode = 'on' | 'quiet' | 'off';
 
 /** A mode, or `auto` to clear a choice and fall back to the next level. */
 export type DiagnosticsModeChoice = DiagnosticsMode | 'auto';
@@ -20,7 +24,7 @@ export interface ResolvedDiagnosticsMode {
   source: DiagnosticsModeSource;
 }
 
-const DIAGNOSTICS_MODES: readonly DiagnosticsMode[] = ['on', 'off'];
+const DIAGNOSTICS_MODES: readonly DiagnosticsMode[] = ['on', 'quiet', 'off'];
 
 export function isDiagnosticsMode(value: unknown): value is DiagnosticsMode {
   return DIAGNOSTICS_MODES.includes(value as DiagnosticsMode);
@@ -44,9 +48,11 @@ export function resolveDiagnosticsMode(
   return { mode: 'on', source: 'default' };
 }
 
+const MODE_LABELS: Record<DiagnosticsMode, string> = { on: 'On', quiet: 'Quiet', off: 'Off' };
+
 /** Human-readable description of a resolved mode, for tooltips and pickers. */
 export function describeDiagnosticsMode(resolved: ResolvedDiagnosticsMode): string {
-  const mode = resolved.mode === 'off' ? 'Off' : 'On';
+  const mode = MODE_LABELS[resolved.mode];
   switch (resolved.source) {
     case 'file':
       return `${mode} for this file (not saved to files)`;
@@ -101,6 +107,14 @@ export class DiagnosticsModeStore implements vscode.Disposable {
 
   public isOff(uri: vscode.Uri): boolean {
     return this.resolve(uri).mode === 'off';
+  }
+
+  /**
+   * Whether rumdl may change the document on its own (fix-on-save,
+   * `source.fixAll`, formatting, the Fix All commands): only with diagnostics on.
+   */
+  public allowsAutomaticFixes(uri: vscode.Uri): boolean {
+    return this.resolve(uri).mode === 'on';
   }
 
   public getFileMode(uri: vscode.Uri): DiagnosticsMode | undefined {

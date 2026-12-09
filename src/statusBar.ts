@@ -51,6 +51,11 @@ export class StatusBarManager implements vscode.Disposable {
     this.updateStatusBar();
   }
 
+  /** The item's text, icon included. */
+  public get text(): string {
+    return this.statusBarItem.text;
+  }
+
   /** The command run when the item is clicked. */
   public get clickCommand(): string | undefined {
     const command = this.statusBarItem.command;
@@ -100,6 +105,16 @@ export class StatusBarManager implements vscode.Disposable {
         if (this.diagnosticsMode?.mode === 'off') {
           this.statusBarItem.text = '$(bell-slash) rumdl';
           this.statusBarItem.tooltip = this.connectedTooltip('rumdl: diagnostics off');
+          this.statusBarItem.backgroundColor = undefined;
+        } else if (this.diagnosticsMode?.mode === 'quiet') {
+          // Quiet is for reading: no count and no warning colour, just a hint
+          // that the dots in the text are rumdl's.
+          this.statusBarItem.text = '$(bell-slash-dot) rumdl';
+          this.statusBarItem.tooltip = this.connectedTooltip(
+            this.issueCount > 0
+              ? `rumdl: ${this.issueCount} issue${this.issueCount === 1 ? '' : 's'}, shown as hints`
+              : 'rumdl: No issues found'
+          );
           this.statusBarItem.backgroundColor = undefined;
         } else if (this.issueCount > 0) {
           const icon = this.fixableCount > 0 ? '$(warning)' : '$(info)';

@@ -14,6 +14,11 @@ interface ModePickItem extends vscode.QuickPickItem {
 function modePickItems(current: DiagnosticsModeChoice): ModePickItem[] {
   const items: ModePickItem[] = [
     { choice: 'on', label: 'On', description: 'Show diagnostics and fixes' },
+    {
+      choice: 'quiet',
+      label: 'Quiet',
+      description: 'Diagnostics as hints, quick fixes only, no fix-on-save',
+    },
     { choice: 'off', label: 'Off', description: 'No diagnostics, fixes or fix-on-save' },
     { choice: 'auto', label: 'Automatic', description: 'Clear this choice' },
   ];
