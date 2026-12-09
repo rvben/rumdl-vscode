@@ -5,6 +5,7 @@ import {
   activateExtension,
   closeAllEditors,
   expect,
+  getLanguageClient,
   getStatusBar,
   sleep,
   waitForLanguageServer,
@@ -56,9 +57,18 @@ async function open(uri: vscode.Uri): Promise<vscode.TextDocument> {
   return document;
 }
 
+/** Whether the running server reports each document's config sources. */
+function serverReportsConfigSources(): boolean {
+  const experimental = getLanguageClient()?.getClient()?.initializeResult?.capabilities
+    .experimental as { rumdl?: { configInfo?: unknown } } | undefined;
+  return experimental?.rumdl?.configInfo === true;
+}
+
 suite('Without Project Config Integration Tests', () => {
   /** Files and directories a test created in the fixture, removed after it. */
   let created: string[] = [];
+  /** Set in suiteSetup: the setting can only act with a server that reports config sources. */
+  let supported = false;
 
   /** A Markdown file new to the test, so no earlier answer for it is kept. */
   async function newFile(relative: string): Promise<vscode.Uri> {
@@ -73,6 +83,12 @@ suite('Without Project Config Integration Tests', () => {
     this.timeout(30000);
     await activateExtension();
     await waitForLanguageServer(15000);
+    supported = serverReportsConfigSources();
+    if (!supported) {
+      console.warn(
+        'The rumdl server does not report config sources: only the older-server test runs'
+      );
+    }
   });
 
   teardown(async () => {
@@ -86,6 +102,9 @@ suite('Without Project Config Integration Tests', () => {
   });
 
   test('a file follows the setting, and a choice for the file beats it', async function () {
+    if (!supported) {
+      this.skip();
+    }
     this.timeout(60000);
     const file = await newFile(`follows-${process.pid}.md`);
     await open(file);
@@ -106,6 +125,9 @@ suite('Without Project Config Integration Tests', () => {
   });
 
   test('a file opened under the setting is never shown as usual first', async function () {
+    if (!supported) {
+      this.skip();
+    }
     this.timeout(30000);
     await setWithoutProjectConfig('quiet');
     const file = await newFile(`first-open-${process.pid}.md`);
@@ -126,6 +148,9 @@ suite('Without Project Config Integration Tests', () => {
   });
 
   test('a project config added while the file is open brings its diagnostics back', async function () {
+    if (!supported) {
+      this.skip();
+    }
     this.timeout(60000);
     await setWithoutProjectConfig('off');
     const dir = `configured-${process.pid}`;
@@ -137,5 +162,16 @@ suite('Without Project Config Integration Tests', () => {
 
     await fs.writeFile(path.join(FIXTURE, dir, '.rumdl.toml'), '[global]\n');
     expect(await waitFor(() => shownAs(file, 'on'), 20000)).to.equal(true, 'configured');
+  });
+
+  test('a server that does not report config sources keeps diagnostics on', async function () {
+    if (supported) {
+      this.skip();
+    }
+    this.timeout(30000);
+    await setWithoutProjectConfig('off');
+    const file = await newFile(`older-server-${process.pid}.md`);
+    await open(file);
+    expect(await waitFor(() => shownAs(file, 'on'))).to.equal(true, 'on despite the setting');
   });
 });
