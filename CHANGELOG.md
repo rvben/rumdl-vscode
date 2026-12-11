@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/rvben/rumdl-vscode/compare/v0.2.6...v0.2.7) - 2026-12-11
+
+### Added
+
+- **diagnostics-mode**: quiet or hide diagnostics for files without a project config ([7e0a3be](https://github.com/rvben/rumdl-vscode/commit/7e0a3bea530a6f04507689b76d790dfa0258d099))
+- **diagnostics-mode**: add a quiet mode that shows issues as hints ([3f4a0f9](https://github.com/rvben/rumdl-vscode/commit/3f4a0f9eea88fcca5166b5bd095020844d23f551))
+
 ## [0.2.6](https://github.com/rvben/rumdl-vscode/compare/v0.2.5...v0.2.6) - 2026-12-09
 
 ### Added
