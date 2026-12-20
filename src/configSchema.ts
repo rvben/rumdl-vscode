@@ -2,7 +2,7 @@
  * Auto-generated from rumdl JSON schema
  * DO NOT EDIT MANUALLY - Run 'npm run sync-schema' to regenerate
  *
- * Generated: 2026-12-08T22:00:06.964Z
+ * Generated: 2026-12-20T21:32:40.160Z
  */
 
 export interface GlobalConfig {
@@ -174,6 +174,8 @@ export const RULE_NAMES = [
   'MD098',
   'MD099',
   'MD100',
+  'MD101',
+  'MD102',
 ];
 
 // Maps a rule's canonical kebab-case name or extra alias (lowercased) to its
@@ -280,4 +282,6 @@ export const RULE_ALIASES: Record<string, string> = {
   'blanket-disable': 'MD098',
   'literal-unicode': 'MD099',
   'unnecessary-escape': 'MD100',
+  'closing-fence-indent': 'MD101',
+  'link-boundaries': 'MD102',
 };
