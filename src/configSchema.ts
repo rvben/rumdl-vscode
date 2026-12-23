@@ -2,15 +2,15 @@
  * Auto-generated from rumdl JSON schema
  * DO NOT EDIT MANUALLY - Run 'npm run sync-schema' to regenerate
  *
- * Generated: 2026-12-08T22:00:06.964Z
+ * Generated: 2026-12-23T23:26:08.082Z
  */
 
 export interface GlobalConfig {
   /** Rules to enable exclusively. Omit this setting to use the default rules.
 An explicitly empty list selects an empty base rule set. */
-  enable?: string[];
+  enable?: any[];
   /** Disabled rules */
-  disable?: string[];
+  disable?: any[];
   /** Files to exclude. Glob patterns, relative to the project root; a
 leading `~/` expands to the home directory and absolute paths are
 matched as written. */
@@ -29,10 +29,10 @@ named files bypass both. */
   'output-format'?: string | null;
   /** Rules allowed to apply automatic fixes. An empty list allows all otherwise eligible fixes.
 A nonempty list limits fixes to the listed rules. Other enabled rules still report violations. */
-  fixable?: string[];
+  fixable?: any[];
   /** Rules whose fixes are blocked even when listed in fixable. An empty list blocks no fixes.
 These rules still report violations when enabled. */
-  unfixable?: string[];
+  unfixable?: any[];
   /** Markdown flavor/dialect to use (mkdocs, gfm, commonmark, etc.)
 When set, adjusts parsing and validation rules for that specific Markdown variant */
   flavor?: string;
@@ -43,16 +43,19 @@ This prevents duplication between rumdl config and tool configs like pre-commit.
   'force-exclude'?: boolean;
   /** Directory to store cache files (default: .rumdl_cache).
 A leading `~/` expands to the home directory; a relative path resolves
-against the project root.
+against the project root. A project's configuration can only name a
+directory inside the project; user configuration can name any.
 Can also be set via --cache-dir CLI flag or RUMDL_CACHE_DIR environment variable */
   'cache-dir'?: string | null;
   /** Whether caching is enabled (default: true)
 Can also be disabled via --no-cache CLI flag */
   cache?: boolean;
-  /** Additional rules to enable on top of the base set (additive) */
-  'extend-enable'?: string[];
-  /** Additional rules to disable on top of the base set (additive) */
-  'extend-disable'?: string[];
+  /** Additional rules to enable on top of the base set (additive).
+The keyword "ALL" enables every rule, opt-in rules included. */
+  'extend-enable'?: any[];
+  /** Additional rules to disable on top of the base set (additive).
+The keyword "ALL" disables every rule. */
+  'extend-disable'?: any[];
   /** Whether to read settings from `.editorconfig` files (default: false).
 When enabled, the `.editorconfig` properties that map onto rumdl
 settings fill in anything no rumdl config sets, resolved per file so
@@ -174,6 +177,8 @@ export const RULE_NAMES = [
   'MD098',
   'MD099',
   'MD100',
+  'MD101',
+  'MD102',
 ];
 
 // Maps a rule's canonical kebab-case name or extra alias (lowercased) to its
@@ -280,4 +285,6 @@ export const RULE_ALIASES: Record<string, string> = {
   'blanket-disable': 'MD098',
   'literal-unicode': 'MD099',
   'unnecessary-escape': 'MD100',
+  'closing-fence-indent': 'MD101',
+  'link-boundaries': 'MD102',
 };
