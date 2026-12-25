@@ -3,7 +3,8 @@
 
 # Packages to ignore during updates (never updated)
 ignore = [
-    # Must match engines.vscode (^1.82.0) for Cursor/VSCodium compatibility
-    # See CLAUDE.md for details
+    # Must match engines.vscode for Cursor/VSCodium compatibility.
+    # vsce refuses to package when @types/vscode is newer than engines.vscode,
+    # so bump both together, and only when a newer VS Code API is needed.
     "@types/vscode",
 ]
