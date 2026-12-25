@@ -38,6 +38,20 @@ help:
 # ---------------------------------------------------------------------------
 # Build & test
 # ---------------------------------------------------------------------------
+.PHONY: install-ci
+install-ci:
+	npm ci
+
+.PHONY: audit
+audit:
+	node scripts/audit-dependencies.mjs
+
+# Catches version mismatches such as @types/vscode newer than engines.vscode.
+.PHONY: validate-package
+validate-package:
+	$(NPX) vsce ls > /dev/null
+	@echo "Extension package validation passed"
+
 .PHONY: build
 build:
 	npm run compile
