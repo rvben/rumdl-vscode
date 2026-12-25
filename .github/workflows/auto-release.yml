@@ -61,7 +61,7 @@ jobs:
         with:
           toolchain: stable
       - name: Install vership
-        run: cargo install vership --locked
+        run: cargo install vership --version 0.5.38 --locked
 
       - name: Determine release metadata
         id: meta
