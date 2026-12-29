@@ -22,6 +22,7 @@ const VALID_GLOBAL_VALUES: Record<string, string> = {
   'extend-enable': '["MD001"]',
   'extend-disable': '["MD001"]',
   editorconfig: 'true',
+  'dollar-math': '"pandoc"',
 };
 
 function toSnake(key: string): string {
