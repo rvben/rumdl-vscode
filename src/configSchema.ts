@@ -2,7 +2,7 @@
  * Auto-generated from rumdl JSON schema
  * DO NOT EDIT MANUALLY - Run 'npm run sync-schema' to regenerate
  *
- * Generated: 2026-12-23T23:26:08.082Z
+ * Generated: 2026-12-29T18:53:34.264Z
  */
 
 export interface GlobalConfig {
@@ -25,8 +25,8 @@ named files bypass both. */
   'respect-gitignore'?: boolean;
   /** Global line length setting (used by MD013 and other rules if not overridden) */
   'line-length'?: string;
-  /** Output format for linting results (e.g., "text", "json", "pylint", etc.) */
-  'output-format'?: string | null;
+  /** Output format for linting results, in any case. One of `text`, `full`, `concise`, `grouped`, `json`, `json-lines`, `jsonlines`, `github`, `gitlab`, `pylint`, `azure`, `sarif`, `junit`. */
+  'output-format'?: string;
   /** Rules allowed to apply automatic fixes. An empty list allows all otherwise eligible fixes.
 A nonempty list limits fixes to the listed rules. Other enabled rules still report violations. */
   fixable?: any[];
@@ -36,6 +36,10 @@ These rules still report violations when enabled. */
   /** Markdown flavor/dialect to use (mkdocs, gfm, commonmark, etc.)
 When set, adjusts parsing and validation rules for that specific Markdown variant */
   flavor?: string;
+  /** How `$...$` inline math is recognized where a rule must keep a math span unbroken
+(for example MD013 reflow): `any-pair-of-dollar-signs`, `pandoc` or `arithmatex`.
+When unset, every flavor uses `any-pair-of-dollar-signs`, the long-standing behavior. */
+  'dollar-math'?: any;
   /** \[DEPRECATED\] Whether to enforce exclude patterns for explicitly passed paths.
 This option is deprecated as of v0.0.156 and has no effect.
 Exclude patterns are now always respected, even for explicitly provided files.
@@ -74,6 +78,7 @@ export const GLOBAL_PROPERTIES = [
   'fixable',
   'unfixable',
   'flavor',
+  'dollar-math',
   'force-exclude',
   'cache-dir',
   'cache',
