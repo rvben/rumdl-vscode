@@ -94,10 +94,39 @@ Access these commands via the Command Palette (`Cmd/Ctrl + Shift + P`):
 
 - **`rumdl: Fix All`** - Apply all available auto-fixes to the current document
 - **`rumdl: Restart Server`** - Restart the rumdl language server
+- **`rumdl: Manage code block tools for this session…`** - Select which
+  workspace folders may run external tools
 - **`rumdl: Show Client Logs`** - View extension logs in the output panel
 - **`rumdl: Show Server Logs`** - View server logs in the output panel
 - **`rumdl: Check Extension Status`** - Display extension status and configuration
 - **`rumdl: Test Configuration Discovery`** - Debug configuration file discovery and test rumdl settings
+
+## External Code Block Tools
+
+Trusting a workspace lets rumdl start the language server. External commands
+for fenced code stay off until you approve them separately. To enable them,
+review the project configuration and the tools it selects, then run
+**rumdl: Manage code block tools for this session…** from the Command Palette.
+Select the local workspace folders you trust and confirm **Allow**. The server
+restarts. Even a linter can read or change files with your permissions.
+
+Approval covers only the tool settings the server discovers at startup in each
+selected folder. To use external tools configured only through
+`rumdl.configPath`, move their settings into the trusted folder's
+`.rumdl.toml` and approve that folder again.
+
+A nested folder with different tool settings needs its own approval.
+Add it to the workspace and select it explicitly. To revoke access, run the
+command again and clear the selection. Restarting the server, changing workspace
+folders or server settings, and reloading the window discard approvals.
+
+The selected rumdl binary must list `--allow-code-block-tools <ROOT>` in
+`rumdl server --help`, which rumdl 0.5.0 and later do. Older versions can run
+tools by default, so the extension never starts them. If the copy it finds in
+your project or on your system is too old, it uses its bundled binary and shows
+a message. If `rumdl.server.path` points to an older version, the server stays
+stopped: update that copy or clear the setting, then run
+**rumdl: Restart Server**.
 
 ## Quieting or Turning Off Diagnostics
 
@@ -213,7 +242,7 @@ The extension uses VS Code's standard configuration system. Open Settings (Cmd/C
 | `rumdl.configPath` | Path to rumdl configuration file (relative to workspace root or absolute). If not specified, rumdl will auto-discover configuration files in the workspace. | `undefined` |
 | `rumdl.rules.enable` | Array of rule IDs to enable. Empty array enables all rules. | `[]` |
 | `rumdl.rules.disable` | Array of rule IDs to disable | `[]` |
-| `rumdl.server.path` | Path to rumdl binary. Leave empty (recommended) to use auto-detection (checks workspace `.venv`, then `node_modules`, then system PATH, then bundled binary). Set to `"rumdl"` to explicitly use system PATH (useful with version managers like Nix, mise, or asdf). Relative paths are resolved against the first workspace folder, a leading `~` expands to the home directory, and absolute paths are preserved. | `undefined` |
+| `rumdl.server.path` | Path to rumdl binary. Leave empty (recommended) to use auto-detection (checks workspace `.venv`, then `node_modules`, then system PATH, then bundled binary). If the copy found is older than 0.5.0, the bundled binary is used. Set to `"rumdl"` to explicitly use system PATH (useful with version managers like Nix, mise, or asdf). Relative paths are resolved against the first workspace folder, a leading `~` expands to the home directory, and absolute paths are preserved. | `undefined` |
 | `rumdl.server.logLevel` | Server log level (`error`, `warn`, `info`, `debug`, `trace`) | `"info"` |
 | `rumdl.trace.server` | Trace LSP messages (`off`, `messages`, `verbose`) | `"off"` |
 | `rumdl.diagnostics.deduplicate` | Remove duplicate diagnostics (useful if multiple markdown linters are active) | `true` |

@@ -82,6 +82,11 @@
         "category": "rumdl"
       },
       {
+        "command": "rumdl.manageCodeBlockTools",
+        "title": "Manage code block tools for this session…",
+        "category": "rumdl"
+      },
+      {
         "command": "rumdl.showClientLogs",
         "title": "Show client logs",
         "category": "rumdl"
@@ -175,7 +180,7 @@
         },
         "rumdl.server.path": {
           "type": "string",
-          "description": "Path to rumdl executable. Leave empty for auto-detection (checks workspace .venv, then workspace node_modules, then system PATH, then bundled binary). Set to \"rumdl\" to explicitly use system PATH. Relative paths are resolved against the first workspace folder, a leading ~ expands to the home directory, and absolute paths are preserved."
+          "description": "Path to rumdl executable. Leave empty for auto-detection (checks workspace .venv, then workspace node_modules, then system PATH, then bundled binary). If the copy found is older than 0.5.0, the bundled binary is used. Set to \"rumdl\" to explicitly use system PATH. Relative paths are resolved against the first workspace folder, a leading ~ expands to the home directory, and absolute paths are preserved."
         },
         "rumdl.server.logLevel": {
           "type": "string",
@@ -254,6 +259,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "rumdl.manageCodeBlockTools",
+          "when": "config.rumdl.enable && isWorkspaceTrusted && workspaceFolderCount > 0"
+        },
         {
           "command": "rumdl.fixAll",
           "when": "editorLangId =~ /^(markdown|mdx|prompt|instructions|chatagent|skill|python-markdown)$/ && config.rumdl.enable && isWorkspaceTrusted"

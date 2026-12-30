@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { RumdlLanguageClient } from './client';
+import { CodeBlockToolPermissions } from './codeBlockTools';
 import { StatusBarManager } from './statusBar';
 import { CommandManager } from './commands';
 import { ConfigurationManager, RumdlConfig, shouldRunLanguageServer } from './configuration';
@@ -45,7 +46,8 @@ export async function activate(
     context.subscriptions.push(registerDiagnosticsModeCommands(diagnosticsModes));
 
     // Initialize language client
-    client = new RumdlLanguageClient(statusBar, diagnosticsModes, projectConfig);
+    const toolPermissions = new CodeBlockToolPermissions();
+    client = new RumdlLanguageClient(statusBar, diagnosticsModes, projectConfig, toolPermissions);
     context.subscriptions.push(client);
 
     // Initialize command manager
@@ -65,6 +67,7 @@ export async function activate(
 
     // Watch for configuration changes
     configWatcher = ConfigurationManager.onConfigurationChanged(config => {
+      toolPermissions.clear();
       Logger.info('Configuration changed, reconciling language server state');
       void enqueueReconciliation(config);
     });
@@ -78,7 +81,7 @@ export async function activate(
     statusBar.show();
 
     // Register additional event handlers
-    registerEventHandlers(context);
+    registerEventHandlers(context, toolPermissions);
 
     // Initialize status bar with current document if any
     const activeEditor = vscode.window.activeTextEditor;
@@ -125,7 +128,7 @@ function setInactiveStatus(config: RumdlConfig): void {
   statusBar.setDisconnected(config.enable ? 'Not running' : 'Disabled in settings');
 }
 
-async function reconcileClientState(config: RumdlConfig): Promise<void> {
+async function reconcileClientState(config: RumdlConfig, approval?: symbol): Promise<void> {
   if (!shouldRunLanguageServer(config.enable, vscode.workspace.isTrusted)) {
     // Stop even when the client is between crash-recovery attempts: stop()
     // also invalidates any pending restart timer.
@@ -136,12 +139,12 @@ async function reconcileClientState(config: RumdlConfig): Promise<void> {
 
   // restart() handles both a running client and a previous failed/stopped
   // instance, so configuration changes always get a genuine retry.
-  await client.restart();
+  await client.restart(approval);
 }
 
-function enqueueReconciliation(config: RumdlConfig): Promise<void> {
+function enqueueReconciliation(config: RumdlConfig, approval?: symbol): Promise<void> {
   reconciliationQueue = reconciliationQueue
-    .then(() => reconcileClientState(config))
+    .then(() => reconcileClientState(config, approval))
     .catch(error => {
       Logger.error('Failed to reconcile rumdl language server state', error as Error);
       statusBar.setError('Failed to apply settings');
@@ -149,21 +152,29 @@ function enqueueReconciliation(config: RumdlConfig): Promise<void> {
   return reconciliationQueue;
 }
 
-function registerEventHandlers(context: vscode.ExtensionContext): void {
+function registerEventHandlers(
+  context: vscode.ExtensionContext,
+  toolPermissions: CodeBlockToolPermissions
+): void {
+  context.subscriptions.push(
+    vscode.commands.registerCommand('rumdl.manageCodeBlockTools', async () => {
+      const approval = await toolPermissions.manage();
+      if (approval) {
+        await enqueueReconciliation(ConfigurationManager.getConfiguration(), approval);
+      }
+    })
+  );
+
   // Handle workspace folder changes
   const workspaceFoldersWatcher = vscode.workspace.onDidChangeWorkspaceFolders(async event => {
     Logger.info(`Workspace folders changed: +${event.added.length}, -${event.removed.length}`);
 
-    // Restart server to pick up new workspace configuration
-    if (
-      client.isRunning() &&
-      shouldRunLanguageServer(ConfigurationManager.isEnabled(), vscode.workspace.isTrusted)
-    ) {
-      await client.restart();
-    }
+    toolPermissions.clear();
+    await enqueueReconciliation(ConfigurationManager.getConfiguration());
   });
 
   const workspaceTrustWatcher = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+    toolPermissions.clear();
     Logger.info('Workspace trust granted, enabling rumdl diagnostics');
     void enqueueReconciliation(ConfigurationManager.getConfiguration());
   });

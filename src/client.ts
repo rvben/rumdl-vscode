@@ -14,11 +14,12 @@ import { ConfigurationManager, RumdlConfig, shouldRunLanguageServer } from './co
 import {
   Logger,
   checkRumdlInstallation,
-  getRumdlVersion,
   showErrorMessage,
+  showInformationMessage,
   ALL_SUPPORTED_LANGUAGE_IDS,
 } from './utils';
 import { StatusBarManager } from './statusBar';
+import { CodeBlockToolPermissions, selectServerBinary } from './codeBlockTools';
 import { BundledToolsManager } from './bundledTools';
 import { DiagnosticLike, deduplicate } from './diagnosticDedup';
 import { DiagnosticPullGate } from './diagnosticPullGate';
@@ -118,12 +119,14 @@ export function buildDiagnosticPullOptions(config: RumdlConfig): DiagnosticPullO
 
 export class RumdlLanguageClient implements vscode.Disposable {
   private client: LanguageClient | undefined;
+  private readonly reportedBinaries = new Set<string>();
   private serverOutputChannel: vscode.LogOutputChannel | undefined;
   private traceOutputChannel: vscode.LogOutputChannel | undefined;
   private statusBar: StatusBarManager;
   private isDisposed = false;
   private stopRequested = false;
   private lifecycleGeneration = 0;
+  private restartQueue: Promise<void> = Promise.resolve();
   private readonly restartPolicy = new ServerRestartPolicy();
   private diagnosticPullGate: DiagnosticPullGate | undefined;
   private diagnosticCacheCloseWatcher: vscode.Disposable | undefined;
@@ -141,7 +144,8 @@ export class RumdlLanguageClient implements vscode.Disposable {
   constructor(
     statusBar: StatusBarManager,
     private readonly modes?: DiagnosticsModeStore,
-    private readonly projectConfig?: ProjectConfigCache
+    private readonly projectConfig?: ProjectConfigCache,
+    private readonly toolPermissions = new CodeBlockToolPermissions()
   ) {
     this.statusBar = statusBar;
     this.modeWatcher = modes?.onDidChange(() => this.reapplyDiagnosticsMode());
@@ -198,7 +202,7 @@ export class RumdlLanguageClient implements vscode.Disposable {
     client.getFeature(DocumentDiagnosticRequest.method)?.refresh();
   }
 
-  public async start(): Promise<void> {
+  public async start(approval?: symbol): Promise<void> {
     if (this.isDisposed) {
       Logger.warn('Cannot start a disposed rumdl language client');
       return;
@@ -225,9 +229,6 @@ export class RumdlLanguageClient implements vscode.Disposable {
 
       this.stopRequested = false;
 
-      // Get the best available rumdl path (bundled first, then configured/system)
-      const rumdlPath = await BundledToolsManager.getBestRumdlPath(config.server.path);
-
       // Determine working directory (workspace root or current directory).
       // Computed before the install check so it can be used as the spawn cwd:
       // the server is launched with this cwd, so the check must use it too or a
@@ -235,6 +236,9 @@ export class RumdlLanguageClient implements vscode.Disposable {
       // tool and the check fails even though the server would work.
       const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
       const workingDirectory = workspaceFolder?.uri.fsPath || process.cwd();
+
+      const binary = await selectServerBinary(config.server.path, workingDirectory);
+      const rumdlPath = binary.path;
 
       // Check if rumdl is available
       const isInstalled = await checkRumdlInstallation(rumdlPath, workingDirectory);
@@ -250,18 +254,24 @@ export class RumdlLanguageClient implements vscode.Disposable {
         return;
       }
 
-      // Get and log rumdl version
-      const version = await getRumdlVersion(rumdlPath, workingDirectory);
-      if (version) {
-        Logger.info(`Using rumdl version: ${version}`);
+      if (!binary.supported) {
+        this.statusBar.setError('Update rumdl');
+        void showErrorMessage(
+          `Cannot verify folder permissions for code block tools with "${rumdlPath}". Update rumdl or set rumdl.server.path to a compatible binary, then restart the server.`
+        );
+        return;
+      }
+
+      if (binary.replaced) {
+        this.reportReplacedBinary(binary.replaced);
       }
 
       this.statusBar.setStarting();
 
       Logger.info(`Using working directory: ${workingDirectory}`);
 
-      // Build server arguments (no config arguments, they go through initialization options)
-      const serverArgs = ['server', '--stdio'];
+      // Folder approvals are startup arguments, never workspace configuration.
+      const serverArgs = this.toolPermissions.takeServerArguments(approval);
 
       const serverOptions: ServerOptions = {
         command: rumdlPath,
@@ -452,6 +462,20 @@ export class RumdlLanguageClient implements vscode.Disposable {
       Logger.error('Failed to start rumdl language server', error as Error);
       this.statusBar.setError('Failed to start');
       throw error;
+    } finally {
+      if (!this.client) {
+        this.toolPermissions.discardStart(approval);
+      }
+    }
+  }
+
+  /** Restarts are frequent, so each replaced copy gets one message per window. */
+  private reportReplacedBinary(replaced: string): void {
+    const message = `Using the rumdl included with the extension, because "${replaced}" is older than 0.5.0 or does not work. Update it to use that copy again.`;
+    Logger.warn(message);
+    if (!this.reportedBinaries.has(replaced)) {
+      this.reportedBinaries.add(replaced);
+      void showInformationMessage(message);
     }
   }
 
@@ -494,27 +518,43 @@ export class RumdlLanguageClient implements vscode.Disposable {
     }
 
     try {
-      await this.restartClient();
+      await this.queueRestart(undefined, generation);
     } catch (error) {
       Logger.error('Failed to restart server', error as Error);
     }
   }
 
-  public async restart(): Promise<void> {
+  public async restart(approval?: symbol): Promise<void> {
     Logger.info('Restarting rumdl language server');
     this.restartPolicy.reset();
 
-    await this.restartClient();
+    await this.queueRestart(approval);
   }
 
-  private async restartClient(): Promise<void> {
+  // Manual restarts and crash recovery also run outside the settings queue.
+  // Never start a second server while the first is checking its binary.
+  private queueRestart(approval?: symbol, recoveryGeneration?: number): Promise<void> {
+    const next = this.restartQueue.then(() => {
+      if (recoveryGeneration !== undefined && recoveryGeneration !== this.lifecycleGeneration) {
+        return;
+      }
+      return this.restartClient(approval);
+    });
+    // The caller handles this failure. Leave the queue ready for a retry.
+    this.restartQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  private async restartClient(approval?: symbol): Promise<void> {
     try {
       if (this.client) {
         await this.stop();
       }
 
-      await this.start();
-      Logger.info('rumdl language server restarted successfully');
+      await this.start(approval);
+      if (this.isRunning()) {
+        Logger.info('rumdl language server restarted successfully');
+      }
     } catch (error) {
       Logger.error('Failed to restart rumdl language server', error as Error);
       this.statusBar.setError('Restart failed');

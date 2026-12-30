@@ -14,6 +14,7 @@ import { ConfigurationManager } from './configuration';
 import { WorkspaceUtils } from './utils/workspace';
 import { ProgressUtils } from './utils/progress';
 import { BundledToolsManager } from './bundledTools';
+import { selectServerBinary } from './codeBlockTools';
 import { findDuplicates } from './diagnosticDedup';
 import { DiagnosticsModeStore } from './diagnosticsMode';
 
@@ -291,7 +292,9 @@ export class CommandManager implements vscode.Disposable {
       Logger.info('Restart server command executed');
       showInformationMessage('Restarting rumdl server...');
       await this.client.restart();
-      showInformationMessage('rumdl server restarted successfully');
+      if (this.client.isRunning()) {
+        showInformationMessage('rumdl server restarted successfully');
+      }
     } catch (error) {
       Logger.error('Error restarting server', error as Error);
       showErrorMessage(`Failed to restart server: ${(error as Error).message}`);
@@ -322,7 +325,7 @@ export class CommandManager implements vscode.Disposable {
     const workspaceFolders = vscode.workspace.workspaceFolders?.map(f => f.uri.fsPath) || [];
     const activeEditor = vscode.window.activeTextEditor;
 
-    const rumdlPath = await BundledToolsManager.getBestRumdlPath(config.server.path);
+    const { path: rumdlPath, replaced } = await selectServerBinary(config.server.path);
     const rumdlVersion = await getRumdlVersion(rumdlPath);
 
     const debugInfo = {
@@ -334,6 +337,7 @@ export class CommandManager implements vscode.Disposable {
         running: isRunning,
         path: rumdlPath,
         configuredPath: config.server.path,
+        replacedPath: replaced,
         version: rumdlVersion || 'unknown',
         logLevel: config.server.logLevel,
       },
@@ -432,7 +436,7 @@ export class CommandManager implements vscode.Disposable {
     const config = ConfigurationManager.getConfiguration();
     const isRunning = this.client.isRunning();
 
-    const rumdlPath = await BundledToolsManager.getBestRumdlPath(config.server.path);
+    const { path: rumdlPath, replaced } = await selectServerBinary(config.server.path);
     const rumdlVersion = await getRumdlVersion(rumdlPath);
 
     // Check bundled tools
@@ -449,6 +453,9 @@ export class CommandManager implements vscode.Disposable {
     // Server status
     statusMessage += `🖥️ Server Status: ${isRunning ? '✅ Running' : '❌ Not Running'}\n`;
     statusMessage += `📍 rumdl Path: ${rumdlPath}\n`;
+    if (replaced) {
+      statusMessage += `⚠️ Not used, older than 0.5.0 or not working: ${replaced}\n`;
+    }
     statusMessage += `🏷️ rumdl Version: ${rumdlVersion || '❌ Not detected'}\n\n`;
 
     // Bundled tools status
@@ -550,9 +557,12 @@ export class CommandManager implements vscode.Disposable {
     discoveryReport += `\n🔧 Testing rumdl Configuration Discovery:\n`;
 
     try {
-      const rumdlPath = await BundledToolsManager.getBestRumdlPath(config.server.path);
+      const { path: rumdlPath, replaced } = await selectServerBinary(config.server.path);
 
       discoveryReport += `  • rumdl Path: ${rumdlPath}\n`;
+      if (replaced) {
+        discoveryReport += `  • Not used, older than 0.5.0 or not working: ${replaced}\n`;
+      }
       discoveryReport += `  • Working Dir: ${workingDirectory}\n`;
 
       // Test the new 'config file' command from rumdl 0.0.78+
