@@ -32,10 +32,16 @@ This guide explains how to develop and test the rumdl VS Code extension.
 ### Building
 
 - **Development build**: `npm run compile:dev`
-- **Production build**: `npm run compile`
+- **Unminified build**: `npm run compile`
+- **Production build**: `npm run package` (the minified bundle that ships)
 - **Watch mode**: `npm run watch`
 
 ### Testing
+
+Run `npm test`. It builds the production bundle and runs the suite against it in a
+real VS Code, so the tests cover the file that ships.
+
+To try a change by hand:
 
 1. Open the project in VS Code
 2. Press `F5` to launch a new Extension Development Host window
@@ -96,7 +102,7 @@ This guide explains how to develop and test the rumdl VS Code extension.
 To create a `.vsix` package:
 
 ```bash
-npm run package
+make package
 ```
 
 This creates a `rumdl-X.X.X.vsix` file that can be installed in VS Code.
@@ -105,7 +111,7 @@ This creates a `rumdl-X.X.X.vsix` file that can be installed in VS Code.
 
 1. Update version in `package.json`
 2. Update `CHANGELOG.md`
-3. Create package: `npm run package`
+3. Create package: `make package`
 4. Publish to marketplace (requires publisher account)
 
 ## Troubleshooting

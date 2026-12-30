@@ -1,4 +1,5 @@
 const path = require('path');
+const MinimizerPlugin = require('minimizer-webpack-plugin');
 
 module.exports = {
   target: 'node',
@@ -26,6 +27,16 @@ module.exports = {
           }
         ]
       }
+    ]
+  },
+  optimization: {
+    // Production builds minify the published bundle. Naming terser keeps a webpack
+    // upgrade from choosing the minifier: the default differs between 5.x releases.
+    minimizer: [
+      new MinimizerPlugin({
+        minify: MinimizerPlugin.terserMinify,
+        minimizerOptions: { compress: { passes: 2 } }
+      })
     ]
   },
   devtool: 'nosources-source-map',

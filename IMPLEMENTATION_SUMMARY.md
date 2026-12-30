@@ -172,7 +172,7 @@ rumdl-vscode/
 ## 🔧 Development Workflow
 
 ### Building
-- `npm run compile` - Production build
+- `npm run compile` - Unminified build
 - `npm run compile:dev` - Development build
 - `npm run watch` - Watch mode for development
 
@@ -181,7 +181,8 @@ rumdl-vscode/
 - TypeScript compiler for type checking
 
 ### Packaging
-- `npm run package` - Create VSIX package
+- `npm run package` - Production build (minified)
+- `make package` - Create VSIX package
 
 ## 📊 Metrics
 
