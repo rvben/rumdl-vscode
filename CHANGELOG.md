@@ -1,6 +1,16 @@
 # Changelog
 
-## [0.2.8](https://github.com/rvben/rumdl-vscode/compare/v0.2.7...v0.2.8) - 2026-12-29
+## [0.2.8](https://github.com/rvben/rumdl-vscode/compare/v0.2.7...v0.2.8) - 2026-12-30
+
+### Changed
+
+- Bundle rumdl v0.4.5 and update its configuration schema. With the new `[global]` setting `dollar-math = "pandoc"`, MD013 no longer treats amounts such as `$5 to $10` as math when it wraps text. The [rumdl v0.4.5 release notes](https://github.com/rvben/rumdl/releases/tag/v0.4.5) list the rule fixes.
+
+### Fixed
+
+- `"all"` now works in the `rumdl.rules.enable` and `rumdl.rules.disable` settings. It used to turn every rule off in the first and do nothing in the second.
+- A rule name that does not exist in these settings is now reported in the rumdl output log, with a suggestion when a known name is close.
+- **deps**: update minimatch to 11.0.28, which fixes a denial-of-service advisory ([GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr)).
 
 ## [0.2.7](https://github.com/rvben/rumdl-vscode/compare/v0.2.6...v0.2.7) - 2026-12-23
 
