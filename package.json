@@ -346,7 +346,7 @@
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
-    "glob": "^14.0.6",
+    "glob": "^15.0.20",
     "minimizer-webpack-plugin": "^5.16.2",
     "mocha": "^12.0.3",
     "nyc": "^18.0.0",
