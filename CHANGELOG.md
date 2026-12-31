@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.0](https://github.com/rvben/rumdl-vscode/compare/v0.2.8...v0.3.0) - 2026-12-31
+
+### Breaking Changes
+
+- **server**: require folder approval for external code block tools ([896573a](https://github.com/rvben/rumdl-vscode/commit/896573a585138f9a7e776f55829a3a2b16e6dc2a))
+
+### Fixed
+
+- **deps**: patch the js-yaml and glob advisories ([6fb2220](https://github.com/rvben/rumdl-vscode/commit/6fb222095a53c68daca4ad7076eb48a6dcdcdc25))
+
 ## [0.2.8](https://github.com/rvben/rumdl-vscode/compare/v0.2.7...v0.2.8) - 2026-12-30
 
 ### Changed
