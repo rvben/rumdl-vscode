@@ -4,11 +4,16 @@
 
 ### Breaking Changes
 
-- **server**: require folder approval for external code block tools ([896573a](https://github.com/rvben/rumdl-vscode/commit/896573a585138f9a7e776f55829a3a2b16e6dc2a))
+- External code block tools now stay off until you approve them. In earlier versions, opening a Markdown file in a trusted workspace could run commands that the project's rumdl configuration selects. To allow them, run `rumdl: Manage code block tools for this session…` and select the folders you trust. Approval ends when the server restarts. Other diagnostics and fixes work without approval ([896573a](https://github.com/rvben/rumdl-vscode/commit/896573a585138f9a7e776f55829a3a2b16e6dc2a)).
+- The extension needs rumdl 0.5.0 or later. If the copy it finds in your project or on your system is older, it uses its bundled rumdl instead and shows a message, so results can differ from that copy until you update it. If `rumdl.server.path` points to an older version, the server does not start until you update that copy or clear the setting.
+
+### Changed
+
+- Bundle rumdl v0.5.0 and update its configuration schema, which adds the MD073 `required-over-lines` setting. The [rumdl v0.5.0 release notes](https://github.com/rvben/rumdl/releases/tag/v0.5.0) list the rule fixes.
 
 ### Fixed
 
-- **deps**: patch the js-yaml and glob advisories ([6fb2220](https://github.com/rvben/rumdl-vscode/commit/6fb222095a53c68daca4ad7076eb48a6dcdcdc25))
+- **deps**: update js-yaml and glob, which are used only to build and test the extension, to versions without known security advisories ([6fb2220](https://github.com/rvben/rumdl-vscode/commit/6fb222095a53c68daca4ad7076eb48a6dcdcdc25)).
 
 ## [0.2.8](https://github.com/rvben/rumdl-vscode/compare/v0.2.7...v0.2.8) - 2026-12-30
 
