@@ -2,7 +2,7 @@
  * Auto-generated from rumdl JSON schema
  * DO NOT EDIT MANUALLY - Run 'npm run sync-schema' to regenerate
  *
- * Generated: 2026-12-29T18:53:34.264Z
+ * Generated: 2026-12-31T13:00:23.258Z
  */
 
 export interface GlobalConfig {
