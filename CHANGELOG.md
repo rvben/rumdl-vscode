@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.0](https://github.com/rvben/rumdl-vscode/compare/v0.2.8...v0.3.0) - 2026-12-31
+## [0.3.0](https://github.com/rvben/rumdl-vscode/compare/v0.2.8...v0.3.0) - 2027-01-01
 
 ### Breaking Changes
 
