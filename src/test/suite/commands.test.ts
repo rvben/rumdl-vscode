@@ -3,19 +3,19 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { expect } from '../helper';
-import { activateExtension, openDocument, sleep, closeAllEditors } from '../helper';
+import {
+  activateExtension,
+  closeAllEditors,
+  holdFixAllAnswers,
+  openDocument,
+  sleep,
+  waitFor,
+} from '../helper';
 import { findRumdlFixAllAction, RUMDL_FIX_ALL_KIND } from '../../commands';
 
 suite('Commands Tests', () => {
   suiteSetup(async () => {
     await activateExtension();
-    // The first Markdown file starts several of VS Code's own extensions. Each
-    // code action provider they register cancels the requests already running,
-    // so they start here rather than during a test.
-    const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: '' });
-    await vscode.window.showTextDocument(doc);
-    await sleep(2000);
-    await closeAllEditors();
   });
 
   teardown(async () => {
@@ -30,46 +30,72 @@ suite('Commands Tests', () => {
     expect(findRumdlFixAllAction([generic])).to.be.undefined;
   });
 
-  test('fixAll command applies the server namespaced action', async function () {
-    this.timeout(20000);
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rumdl-fix-all-'));
-    const filePath = path.join(tempDir, 'fix-all.md');
-    fs.writeFileSync(filePath, '#Missing heading space   \n');
+  suite('fixAll', () => {
+    let tempDir: string;
 
-    try {
-      const doc = await vscode.workspace.openTextDocument(filePath);
-      await vscode.window.showTextDocument(doc);
+    setup(() => {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rumdl-fix-all-'));
+    });
 
-      let actionAvailable = false;
-      for (let attempt = 0; attempt < 30 && !actionAvailable; attempt++) {
-        const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
-        try {
-          const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-            'vscode.executeCodeActionProvider',
-            doc.uri,
-            range,
-            RUMDL_FIX_ALL_KIND.value
-          );
-          actionAvailable = findRumdlFixAllAction(actions) !== undefined;
-        } catch (error) {
-          // A provider registered meanwhile cancels the request: ask again.
-          if ((error as Error).message !== 'Canceled') {
-            throw error;
-          }
-        }
-        if (!actionAvailable) {
-          await sleep(100);
-        }
-      }
-
-      expect(actionAvailable, 'rumdl fix-all action should become available').to.be.true;
-      await vscode.commands.executeCommand('rumdl.fixAll');
-
-      expect(doc.getText()).to.equal('#Missing heading space\n');
-    } finally {
+    teardown(async () => {
       await closeAllEditors();
       fs.rmSync(tempDir, { recursive: true, force: true });
+    });
+
+    async function openFile(text: string): Promise<vscode.TextEditor> {
+      const filePath = path.join(tempDir, 'fix-all.md');
+      fs.writeFileSync(filePath, text);
+      return vscode.window.showTextDocument(await vscode.workspace.openTextDocument(filePath));
     }
+
+    test('applies the server namespaced action', async function () {
+      this.timeout(20000);
+      const { document } = await openFile('#Missing heading space   \n');
+
+      await vscode.commands.executeCommand('rumdl.fixAll');
+
+      expect(document.getText()).to.equal('#Missing heading space\n');
+    });
+
+    test('fixes the file when another extension registers a provider meanwhile', async function () {
+      this.timeout(20000);
+      const { document } = await openFile('#Missing heading space   \n');
+      const held = holdFixAllAnswers();
+      let provider: vscode.Disposable | undefined;
+      try {
+        const command = vscode.commands.executeCommand('rumdl.fixAll');
+        expect(await waitFor(() => held.fixesHeld > 0)).to.equal(true);
+        provider = vscode.languages.registerCodeActionsProvider('markdown', {
+          provideCodeActions: () => [],
+        });
+        // Time for VS Code to cancel the code action requests it has running.
+        await sleep(500);
+        held.release();
+        await command;
+      } finally {
+        provider?.dispose();
+        held.dispose();
+      }
+
+      expect(document.getText()).to.equal('#Missing heading space\n');
+    });
+
+    test('fixes the text as it is after an edit made meanwhile', async function () {
+      this.timeout(20000);
+      const editor = await openFile('#Missing heading space   \n');
+      const held = holdFixAllAnswers();
+      try {
+        const command = vscode.commands.executeCommand('rumdl.fixAll');
+        expect(await waitFor(() => held.fixesHeld > 0)).to.equal(true);
+        await editor.edit(edit => edit.insert(new vscode.Position(0, 0), 'Typed   \n\n'));
+        held.release();
+        await command;
+      } finally {
+        held.dispose();
+      }
+
+      expect(editor.document.getText()).to.equal('Typed\n\n#Missing heading space\n');
+    });
   });
 
   test('fixAllWorkspace command is registered without mutating the test workspace', async () => {

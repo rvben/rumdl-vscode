@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { expect } from 'chai';
 import { RumdlLanguageClient } from '../client';
+import { findRumdlFixAllAction, RUMDL_FIX_ALL_KIND } from '../commands';
 import { StatusBarManager } from '../statusBar';
 
 export { expect };
@@ -63,6 +64,54 @@ export function getLanguageClient(): RumdlLanguageClient | undefined {
     return extension.exports.client;
   }
   return undefined;
+}
+
+/**
+ * Holds the server's answers to Fix All until released: the server has made
+ * its fix, and the extension has not seen it yet. `release` lets every held
+ * and later answer through; `dispose` also puts the middleware back.
+ */
+export function holdFixAllAnswers() {
+  const middleware = getLanguageClient()?.getClient()?.clientOptions.middleware;
+  const gate = middleware?.provideCodeActions;
+  if (!middleware || !gate) {
+    throw new Error('The language client has no code action gate');
+  }
+  let fixesHeld = 0;
+  let release!: () => void;
+  const released = new Promise<void>(resolve => (release = resolve));
+  middleware.provideCodeActions = (document, range, context, token, next) =>
+    gate(document, range, context, token, async (...args) => {
+      const answer = await next(...args);
+      // Only Fix All's own request: the lightbulb can ask too.
+      if (context.only?.value === RUMDL_FIX_ALL_KIND.value) {
+        fixesHeld += findRumdlFixAllAction(answer) ? 1 : 0;
+        await released;
+      }
+      return answer;
+    });
+  return {
+    /** How many answers with a fix have arrived from the server. */
+    get fixesHeld() {
+      return fixesHeld;
+    },
+    release,
+    dispose() {
+      release();
+      middleware.provideCodeActions = gate;
+    },
+  };
+}
+
+export async function waitFor(condition: () => boolean, timeout = 10000): Promise<boolean> {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (condition()) {
+      return true;
+    }
+    await sleep(100);
+  }
+  return condition();
 }
 
 export function getDocumentPath(fileName: string): string {

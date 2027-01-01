@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
+import { CodeActionRequest } from 'vscode-languageclient/node';
 import { RumdlLanguageClient } from './client';
 import {
   Logger,
@@ -21,9 +22,12 @@ import { DiagnosticsModeStore } from './diagnosticsMode';
 export const RUMDL_FIX_ALL_KIND = vscode.CodeActionKind.SourceFixAll.append('rumdl');
 
 export function findRumdlFixAllAction(
-  actions: readonly vscode.CodeAction[] | undefined
+  actions: readonly (vscode.Command | vscode.CodeAction)[] | null | undefined
 ): vscode.CodeAction | undefined {
-  return actions?.find(action => action.kind?.value === RUMDL_FIX_ALL_KIND.value);
+  return actions?.find(
+    (action): action is vscode.CodeAction =>
+      'kind' in action && action.kind?.value === RUMDL_FIX_ALL_KIND.value
+  );
 }
 
 export const DEFAULT_CONFIG_CONTENT = `# rumdl configuration file
@@ -92,32 +96,42 @@ export class CommandManager implements vscode.Disposable {
 
   /**
    * rumdl's fix-all action for a document, or undefined when there is none or
-   * its diagnostics are no longer on. VS Code answers only once every code
-   * action provider has, so the mode can change after rumdl's own answer
-   * passed the gate; it is checked again here, just before the fix applies.
+   * its diagnostics are not on. This asks rumdl's own provider, whose answer
+   * passes the diagnostics mode gate. `vscode.executeCodeActionProvider` asks
+   * every extension, waits for the slowest, and drops the whole request when
+   * any extension registers a provider meanwhile, as several do when the first
+   * Markdown file opens.
    */
   private async fixAllActionFor(
     document: vscode.TextDocument
   ): Promise<vscode.CodeAction | undefined> {
-    const range = new vscode.Range(
-      document.positionAt(0),
-      document.positionAt(document.getText().length)
-    );
-    const codeActions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-      'vscode.executeCodeActionProvider',
-      document.uri,
-      range,
-      RUMDL_FIX_ALL_KIND.value
-    );
-    // A setting change while the providers answered can still be looked up.
-    await this.modes?.settle(document.uri);
-    if (document.isClosed) {
-      return undefined;
+    const { token } = new vscode.CancellationTokenSource();
+    while (!document.isClosed) {
+      const version = document.version;
+      const range = new vscode.Range(
+        document.positionAt(0),
+        document.positionAt(document.getText().length)
+      );
+      const actions = await this.client
+        .getClient()
+        ?.getFeature(CodeActionRequest.method)
+        .getProvider(document)
+        ?.provideCodeActions(
+          document,
+          range,
+          {
+            diagnostics: [],
+            only: RUMDL_FIX_ALL_KIND,
+            triggerKind: vscode.CodeActionTriggerKind.Invoke,
+          },
+          token
+        );
+      // The edit only fits the text it was made for.
+      if (document.version === version && !document.isClosed) {
+        return findRumdlFixAllAction(actions);
+      }
     }
-    if (this.modes && !this.modes.allowsAutomaticFixes(document.uri)) {
-      return undefined;
-    }
-    return findRumdlFixAllAction(codeActions);
+    return undefined;
   }
 
   private async fixAll(): Promise<void> {

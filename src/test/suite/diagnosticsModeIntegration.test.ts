@@ -5,12 +5,12 @@ import {
   closeAllEditors,
   expect,
   getDocumentPath,
-  getLanguageClient,
   getStatusBar,
+  holdFixAllAnswers,
   sleep,
+  waitFor,
   waitForLanguageServer,
 } from '../helper';
-import { findRumdlFixAllAction, RUMDL_FIX_ALL_KIND } from '../../commands';
 import { WorkspaceUtils } from '../../utils/workspace';
 
 function rumdlDiagnostics(uri: vscode.Uri): vscode.Diagnostic[] {
@@ -86,48 +86,6 @@ async function formattingEdits(uri: vscode.Uri): Promise<vscode.TextEdit[]> {
       { tabSize: 2, insertSpaces: true }
     )) ?? []
   );
-}
-
-async function waitFor(condition: () => boolean, timeout = 10000): Promise<boolean> {
-  const deadline = Date.now() + timeout;
-  while (Date.now() < deadline) {
-    if (condition()) {
-      return true;
-    }
-    await sleep(100);
-  }
-  return condition();
-}
-
-/** A Markdown code action provider whose answers wait until released. */
-function holdCodeActions() {
-  let release = () => {};
-  let answer = Promise.resolve();
-  let asked = false;
-  const provider = vscode.languages.registerCodeActionsProvider(
-    { language: 'markdown' },
-    {
-      provideCodeActions: async () => {
-        asked = true;
-        await answer;
-        return [];
-      },
-    }
-  );
-  return {
-    get asked() {
-      return asked;
-    },
-    arm() {
-      asked = false;
-      answer = new Promise<void>(resolve => (release = resolve));
-    },
-    release: () => release(),
-    dispose() {
-      release();
-      provider.dispose();
-    },
-  };
 }
 
 suite('Diagnostics Mode Integration Tests', () => {
@@ -423,80 +381,24 @@ suite('Diagnostics Mode Integration Tests', () => {
     });
   }
 
-  // VS Code answers a code action request only once every provider has, so
-  // rumdl's fix-all action can pass the gate while diagnostics are on and
-  // arrive after the mode changed. A second provider is held open to make
-  // that gap; "auto" is the control, where the command does fix the file.
+  // The mode can change while the server works on the fix. "auto" is the
+  // control, where the command does fix the file.
   for (const mode of ['quiet', 'off', 'auto'] as const) {
-    test(`Fix All checks the mode once every provider answered (${mode})`, async function () {
+    test(`Fix All checks the mode once the server answered (${mode})`, async function () {
       this.timeout(30000);
       const text = '# Title\n\nTrailing spaces   \n';
       await fs.writeFile(uri.fsPath, text);
       const document = await vscode.workspace.openTextDocument(uri);
       await vscode.window.showTextDocument(document);
       expect(await waitFor(() => diagnosticCodes(uri).includes('MD009'))).to.equal(true);
-      let onFixAll: string[] = [];
-      for (let attempt = 0; onFixAll.length === 0 && attempt < 50; attempt++) {
-        onFixAll = await fixAllTitles(document);
-        if (onFixAll.length === 0) {
-          await sleep(200);
-        }
-      }
-      expect(onFixAll).to.not.deep.equal([]);
 
-      const held = holdCodeActions();
+      const held = holdFixAllAnswers();
       try {
-        // VS Code cancels a code action request when the set of providers
-        // changes while it waits, and Fix All then gives up. Wait until a
-        // request held as long as the measured one comes through.
-        for (let attempt = 1; ; attempt++) {
-          held.arm();
-          const request = vscode.commands.executeCommand(
-            'vscode.executeCodeActionProvider',
-            uri,
-            new vscode.Range(0, 0, document.lineCount, 0),
-            vscode.CodeActionKind.SourceFixAll.value
-          );
-          expect(await waitFor(() => held.asked)).to.equal(true);
-          await sleep(1500);
-          held.release();
-          try {
-            await request;
-            break;
-          } catch (error) {
-            if (attempt >= 5 || (error as Error).message !== 'Canceled') {
-              throw error;
-            }
-          }
-        }
-
-        // The mode changes only once rumdl's answer has passed the extension's
-        // own gate, so what is left to stop the fix is the command itself.
-        const middleware = getLanguageClient()?.getClient()?.clientOptions.middleware;
-        const gate = middleware?.provideCodeActions;
-        expect(gate).to.be.a('function');
-        let rumdlAnswer: (vscode.Command | vscode.CodeAction)[] | null | undefined;
-        // Only the command's own request: the lightbulb can ask too.
-        middleware!.provideCodeActions = async (...args) => {
-          const answer = await gate!(...args);
-          if (args[2].only?.value === RUMDL_FIX_ALL_KIND.value) {
-            rumdlAnswer = answer;
-          }
-          return answer;
-        };
-        try {
-          held.arm();
-          const command = vscode.commands.executeCommand('rumdl.fixAll');
-          expect(await waitFor(() => held.asked && rumdlAnswer !== undefined)).to.equal(true);
-          expect(
-            findRumdlFixAllAction(rumdlAnswer?.filter(a => a instanceof vscode.CodeAction))
-          ).to.not.equal(undefined);
-          await vscode.commands.executeCommand('rumdl.setFileMode', mode);
-          held.release();
-          await command;
-        } finally {
-          middleware!.provideCodeActions = gate;
-        }
+        const command = vscode.commands.executeCommand('rumdl.fixAll');
+        expect(await waitFor(() => held.fixesHeld > 0)).to.equal(true);
+        await vscode.commands.executeCommand('rumdl.setFileMode', mode);
+        held.release();
+        await command;
       } finally {
         held.dispose();
       }
