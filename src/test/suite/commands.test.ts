@@ -9,7 +9,13 @@ import { findRumdlFixAllAction, RUMDL_FIX_ALL_KIND } from '../../commands';
 suite('Commands Tests', () => {
   suiteSetup(async () => {
     await activateExtension();
+    // The first Markdown file starts several of VS Code's own extensions. Each
+    // code action provider they register cancels the requests already running,
+    // so they start here rather than during a test.
+    const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: '' });
+    await vscode.window.showTextDocument(doc);
     await sleep(2000);
+    await closeAllEditors();
   });
 
   teardown(async () => {
@@ -37,13 +43,20 @@ suite('Commands Tests', () => {
       let actionAvailable = false;
       for (let attempt = 0; attempt < 30 && !actionAvailable; attempt++) {
         const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length));
-        const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
-          'vscode.executeCodeActionProvider',
-          doc.uri,
-          range,
-          RUMDL_FIX_ALL_KIND.value
-        );
-        actionAvailable = findRumdlFixAllAction(actions) !== undefined;
+        try {
+          const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>(
+            'vscode.executeCodeActionProvider',
+            doc.uri,
+            range,
+            RUMDL_FIX_ALL_KIND.value
+          );
+          actionAvailable = findRumdlFixAllAction(actions) !== undefined;
+        } catch (error) {
+          // A provider registered meanwhile cancels the request: ask again.
+          if ((error as Error).message !== 'Canceled') {
+            throw error;
+          }
+        }
         if (!actionAvailable) {
           await sleep(100);
         }
